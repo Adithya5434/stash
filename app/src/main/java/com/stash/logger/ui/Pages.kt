@@ -21,20 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.BugReport
-import androidx.compose.material.icons.outlined.DeleteForever
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Fingerprint
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Gesture
-import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material.icons.outlined.Pin
-import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,8 +53,9 @@ import kotlinx.coroutines.withContext
 private fun Page(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
-            Text(title, style = MaterialTheme.typography.titleLarge)
+            IconButton(onBack) { Icon(Ic.Back, "Back") }
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            LockButton()
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) { content() }
     }
@@ -104,13 +91,13 @@ fun AppLockPage(app: App, activity: FragmentActivity, onBack: () -> Unit) {
             val pin = prefs.hasLock && prefs.lockType == Prefs.PIN
             SectionTitle("Lock type")
             Group {
-                Item(Icons.Outlined.Pin, if (pin) "Change PIN" else "Use a PIN", if (pin) "In use" else "") { setPin = true }
-                Item(Icons.Outlined.Gesture, if (pattern) "Change pattern" else "Use a pattern", if (pattern) "In use" else "") { setPattern = true }
+                Item(Ic.Keypad, if (pin) "Change PIN" else "Use a PIN", if (pin) "In use" else "") { setPin = true }
+                Item(Ic.Pattern, if (pattern) "Change pattern" else "Use a pattern", if (pattern) "In use" else "") { setPattern = true }
             }
             SectionTitle("Biometrics")
             val ready = BiometricManager.from(activity).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
             if (prefs.hasLock) Group {
-                Toggle(Icons.Outlined.Fingerprint, "Unlock with biometrics", prefs.biometric) { changed { prefs.biometric = it } }
+                Toggle(Ic.Fingerprint, "Unlock with biometrics", prefs.biometric) { changed { prefs.biometric = it } }
             }
             Note(
                 when {
@@ -123,14 +110,14 @@ fun AppLockPage(app: App, activity: FragmentActivity, onBack: () -> Unit) {
                 SectionTitle("Behaviour")
                 Group {
                     val delays = listOf(0 to "Immediately", 60 to "After 1 minute", 300 to "After 5 minutes")
-                    Item(Icons.Outlined.Timer, "Lock", delays.first { it.first == prefs.lockAfterSeconds }.second) {
+                    Item(Ic.Timer, "Lock", delays.first { it.first == prefs.lockAfterSeconds }.second) {
                         changed { prefs.lockAfterSeconds = delays[(delays.indexOfFirst { it.first == prefs.lockAfterSeconds } + 1) % delays.size].first }
                     }
                 }
             }
             if (prefs.hasLock) {
                 SectionTitle("Turn off")
-                Group { Item(Icons.Outlined.LockOpen, "Turn off app lock", "", danger = true) { turnOff = true } }
+                Group { Item(Ic.LockOpen, "Turn off app lock", "", danger = true) { turnOff = true } }
             }
         }
     }
@@ -185,12 +172,12 @@ fun DownloadsPage(app: App, onBack: () -> Unit) {
                 }
             }
         }
-        if (folder.isNotEmpty()) Group { Item(Icons.Outlined.Folder, "Choose a different folder", "") { pickFolder.launch(null) } }
+        if (folder.isNotEmpty()) Group { Item(Ic.Folder, "Choose a different folder", "") { pickFolder.launch(null) } }
         SectionTitle("File name")
         OutlinedTextField(
             prefix, { v -> prefix = v.filter { it.isLetterOrDigit() || it in " _-" }.take(30); prefs.downloadPrefix = prefix },
             label = { Text("Starts with") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            leadingIcon = { Icon(Icons.Outlined.Edit, null) },
+            leadingIcon = { Icon(Ic.Edit, null) },
         )
         Note("Files are named like ${prefix.ifBlank { "Stash" }}_20260101_120000.png")
     }
@@ -216,7 +203,7 @@ fun DeveloperPage(app: App, onViewLog: () -> Unit, onBack: () -> Unit) {
 
     Page("Developer options", onBack) {
         Group {
-            Toggle(Icons.Outlined.BugReport, "Debug logging", on) {
+            Toggle(Ic.Bug, "Debug logging", on) {
                 on = it
                 prefs.debugLog = it
                 DebugLog.on = it
@@ -229,8 +216,8 @@ fun DeveloperPage(app: App, onViewLog: () -> Unit, onBack: () -> Unit) {
         )
         SectionTitle("Log (${(size + 1023) / 1024} KB)")
         Group {
-            Item(Icons.Outlined.Description, "View log", "") { onViewLog() }
-            Item(Icons.Outlined.Share, "Share log", "") {
+            Item(Ic.File, "View log", "") { onViewLog() }
+            Item(Ic.Share, "Share log", "") {
                 scope.launch {
                     val file = withContext(Dispatchers.IO) { DebugLog.combined() }
                     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
@@ -239,8 +226,8 @@ fun DeveloperPage(app: App, onViewLog: () -> Unit, onBack: () -> Unit) {
                     context.startActivity(Intent.createChooser(send, null))
                 }
             }
-            Item(Icons.Outlined.Save, "Save log to a file", "") { save.launch("stash-debug.txt") }
-            Item(Icons.Outlined.DeleteForever, "Clear log", "", danger = true) { clear = true }
+            Item(Ic.Save, "Save log to a file", "") { save.launch("stash-debug.txt") }
+            Item(Ic.TrashAll, "Clear log", "", danger = true) { clear = true }
         }
     }
     if (clear) ConfirmDialog("Clear the log?", "The recorded entries will be deleted.", "Clear", { clear = false }) {
@@ -260,8 +247,9 @@ fun LogPage(onBack: () -> Unit) {
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
-            Text("Debug log", style = MaterialTheme.typography.titleLarge)
+            IconButton(onBack) { Icon(Ic.Back, "Back") }
+            Text("Debug log", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            LockButton()
         }
         if (lines?.isEmpty() == true) Note("Nothing logged yet. Turn on debug logging, then use your phone.")
         LazyColumn(Modifier.padding(horizontal = 12.dp), state = state) {

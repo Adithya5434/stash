@@ -10,13 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.FilterList
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.SelectAll
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.DatePickerDialog
@@ -44,9 +37,10 @@ fun Header(title: String, subtitle: String, filtersOn: Boolean, onSearch: () -> 
         val colors = MaterialTheme.colorScheme
         val quiet = IconButtonDefaults.filledIconButtonColors(containerColor = colors.surfaceVariant, contentColor = colors.onSurface)
         val active = IconButtonDefaults.filledIconButtonColors(containerColor = colors.primary, contentColor = colors.onPrimary)
-        FilledIconButton(onSearch, colors = quiet) { Icon(Icons.Outlined.Search, "Search") }
+        FilledIconButton(onSearch, colors = quiet) { Icon(Ic.Search, "Search") }
         Spacer(Modifier.width(4.dp))
-        FilledIconButton(onFilter, colors = if (filtersOn) active else quiet) { Icon(Icons.Outlined.FilterList, "Filters") }
+        FilledIconButton(onFilter, colors = if (filtersOn) active else quiet) { Icon(Ic.Filter, "Filters") }
+        LockButton()
     }
 }
 
@@ -55,8 +49,8 @@ fun SearchField(query: String, hint: String, onChange: (String) -> Unit, onClose
     OutlinedTextField(
         value = query, onValueChange = onChange, singleLine = true,
         placeholder = { Text(hint) },
-        leadingIcon = { Icon(Icons.Outlined.Search, null) },
-        trailingIcon = { IconButton(onClose) { Icon(Icons.Outlined.Close, "Close search") } },
+        leadingIcon = { Icon(Ic.Search, null) },
+        trailingIcon = { IconButton(onClose) { Icon(Ic.Close, "Close search") } },
         shape = CircleShape,
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
     )
@@ -69,11 +63,11 @@ fun SelectionBar(count: Int, onClose: () -> Unit, onAll: () -> Unit, onShare: ()
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        IconButton(onClose) { Icon(Icons.Outlined.Close, "Cancel selection") }
+        IconButton(onClose) { Icon(Ic.Close, "Cancel selection") }
         Text("$count selected", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        IconButton(onAll) { Icon(Icons.Outlined.SelectAll, "Select all shown") }
-        IconButton(onShare) { Icon(Icons.Outlined.Share, "Share") }
-        IconButton(onDelete) { Icon(Icons.Outlined.Delete, "Delete", tint = MaterialTheme.colorScheme.error) }
+        IconButton(onAll) { Icon(Ic.SelectAll, "Select all shown") }
+        IconButton(onShare) { Icon(Ic.Share, "Share") }
+        IconButton(onDelete) { Icon(Ic.Trash, "Delete", tint = MaterialTheme.colorScheme.error) }
     }
 }
 

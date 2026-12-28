@@ -1,9 +1,8 @@
 package com.stash.logger.ui
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.ContentPaste
+import android.content.ClipboardManager
+import android.content.SharedPreferences
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.WindowManager
@@ -14,10 +13,6 @@ import androidx.activity.SystemBarStyle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -35,21 +30,50 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import com.stash.logger.App
 import com.stash.logger.capture.Clips
 
 class MainActivity : FragmentActivity() {
+    companion object {
+        /** True while Stash is the app on screen; the copy watcher leaves it alone then. */
+        @Volatile var inFront = false
+    }
+
     private val app get() = application as App
     private var locked by mutableStateOf(false)
     private var theme by mutableStateOf("Midnight")
     private var leftAt = 0L
+    private var hasLock by mutableStateOf(false)
+    /** After locking by hand the fingerprint prompt waits to be asked for, or it would reopen at once. */
+    private var promptAtOnce = true
+    private val lockChanges = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> hasLock = app.prefs.hasLock }
+
+    /** A copy made inside Stash, such as from the search box, needs no borrowed focus. */
+    private val copied = ClipboardManager.OnPrimaryClipChangedListener {
+        Clips.readNow(this, "Inside Stash", packageName)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        inFront = true
+        getSystemService(ClipboardManager::class.java).addPrimaryClipChangedListener(copied)
+    }
+
+    override fun onPause() {
+        inFront = false
+        getSystemService(ClipboardManager::class.java).removePrimaryClipChangedListener(copied)
+        super.onPause()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         theme = app.prefs.theme
         locked = app.prefs.hasLock
+        hasLock = locked
+        getSharedPreferences("stash", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(lockChanges)
         applyScreenshotRule()
         setContent {
             val dark = paletteFor(theme).dark
@@ -64,9 +88,14 @@ class MainActivity : FragmentActivity() {
                     // Keeps tab, search and filters while the lock screen covers them.
                     val holder = rememberSaveableStateHolder()
                     when {
-                        locked -> LockScreen(app.prefs, this) { locked = false }
+                        locked -> LockScreen(app.prefs, this, promptAtOnce) { locked = false }
                         setup -> SetupScreen(app) { app.prefs.setupDone = true; setup = false }
-                        else -> holder.SaveableStateProvider("home") { Home() }
+                        else -> {
+                            val quickLock: (() -> Unit)? = if (hasLock) ({ promptAtOnce = false; locked = true }) else null
+                            CompositionLocalProvider(LocalQuickLock provides quickLock) {
+                                holder.SaveableStateProvider("home") { Home() }
+                            }
+                        }
                     }
                 }
             }
@@ -123,9 +152,9 @@ class MainActivity : FragmentActivity() {
             bottomBar = {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceVariant) {
                     listOf(
-                        Triple("Notifications", Icons.Outlined.Notifications, Icons.Filled.Notifications),
-                        Triple("Clipboard", Icons.Outlined.ContentPaste, Icons.Filled.ContentPaste),
-                        Triple("Settings", Icons.Outlined.Settings, Icons.Filled.Settings),
+                        Triple("Notifications", Ic.Bell, Ic.BellOn),
+                        Triple("Clipboard", Ic.Clipboard, Ic.ClipboardOn),
+                        Triple("Settings", Ic.Settings, Ic.SettingsOn),
                     ).forEachIndexed { i, (label, outlined, filled) ->
                         NavigationBarItem(
                             selected = tab == i, onClick = { tab = i },
@@ -161,7 +190,7 @@ class MainActivity : FragmentActivity() {
         super.onStart()
         if (app.prefs.hasLock && leftAt != 0L &&
             SystemClock.elapsedRealtime() - leftAt >= app.prefs.lockAfterSeconds * 1000L
-        ) locked = true
+        ) { promptAtOnce = true; locked = true }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

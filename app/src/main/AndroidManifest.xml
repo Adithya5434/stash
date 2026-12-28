@@ -38,15 +38,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".capture.ReadActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:launchMode="singleInstance"
-            android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar"
-            android:windowSoftInputMode="stateUnchanged|adjustNothing" />
-
         <!-- Lets a saved picture be pasted or shared; other apps only get the one file handed to them. -->
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -2,8 +2,6 @@ package com.stash.logger.ui
 
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
-import androidx.compose.material.icons.outlined.SearchOff
-import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import android.content.ClipData
@@ -25,10 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -175,9 +169,9 @@ fun ClipList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
 
         if (rows.isEmpty()) {
             if (query.isEmpty() && !filtered) {
-                EmptyState(Icons.Outlined.ContentPaste, "Nothing saved yet", "Copy some text or a picture and it will appear here.")
+                EmptyState(Ic.Clipboard, "Nothing saved yet", "Copy some text or a picture and it will appear here.")
             } else {
-                EmptyState(Icons.Outlined.SearchOff, "Nothing matches", "Try another search, or tap All to clear the filters.")
+                EmptyState(Ic.SearchOff, "Nothing matches", "Try another search, or tap All to clear the filters.")
             }
         }
 
@@ -245,11 +239,11 @@ private fun ClipCard(row: Clip, selected: Boolean, onClick: () -> Unit, onLongCl
                 )
                 IconButton(onPin, Modifier.size(40.dp)) {
                     Icon(
-                        if (row.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, "Pin", Modifier.size(20.dp),
+                        if (row.pinned) Ic.PinOn else Ic.Pin, "Pin", Modifier.size(20.dp),
                         tint = if (row.pinned) colors.primary else muted,
                     )
                 }
-                IconButton(onCopy, Modifier.size(40.dp)) { Icon(Icons.Outlined.ContentCopy, "Copy", Modifier.size(20.dp), tint = muted) }
+                IconButton(onCopy, Modifier.size(40.dp)) { Icon(Ic.Copy, "Copy", Modifier.size(20.dp), tint = muted) }
             }
             val picture = row.imagePath
             if (picture != null && !row.sensitive) {

@@ -27,10 +27,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -61,8 +57,9 @@ import kotlinx.coroutines.withContext
 @Composable
 private fun TopRow(title: String, onBack: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
-        Text(title, style = MaterialTheme.typography.titleLarge)
+        IconButton(onBack) { Icon(Ic.Back, "Back") }
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        LockButton()
     }
 }
 
@@ -78,18 +75,10 @@ fun ThemePage(app: App, onTheme: (String) -> Unit, onBack: () -> Unit) {
             GridCells.Fixed(2), Modifier.padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                CardBox(selected = chosen == "System") {
-                    Row(Modifier.clickable { choose("System") }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("System", style = MaterialTheme.typography.titleSmall)
-                            Text("Light or dark, following your phone", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        if (chosen == "System") Icon(Icons.Outlined.CheckCircle, "Selected", tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
+            listOf("Light" to false, "Dark" to true).forEach { (label, dark) ->
+                item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(label) }
+                items(PALETTES.filter { it.dark == dark }, key = { it.name }) { ThemeCard(it, chosen == it.name) { choose(it.name) } }
             }
-            items(PALETTES, key = { it.name }) { ThemeCard(it, chosen == it.name) { choose(it.name) } }
             item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(8.dp)) }
         }
     }
@@ -123,7 +112,7 @@ private fun ThemeCard(palette: Palette, selected: Boolean, onClick: () -> Unit) 
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(palette.name, Modifier.weight(1f), color = Color(palette.text), style = MaterialTheme.typography.labelLarge)
-                if (selected) Icon(Icons.Outlined.CheckCircle, "Selected", Modifier.size(20.dp), tint = accent)
+                if (selected) Icon(Ic.Check, "Selected", Modifier.size(20.dp), tint = accent)
                 else Box(Modifier.size(16.dp).background(accent, CircleShape))
             }
         }
@@ -180,7 +169,7 @@ fun BlacklistPage(title: String, note: String, initial: Set<String>, onChange: (
         )
         OutlinedTextField(
             query, { query = it }, singleLine = true, shape = CircleShape,
-            placeholder = { Text("Search apps") }, leadingIcon = { Icon(Icons.Outlined.Search, null) },
+            placeholder = { Text("Search apps") }, leadingIcon = { Icon(Ic.Search, null) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         )
         Row(

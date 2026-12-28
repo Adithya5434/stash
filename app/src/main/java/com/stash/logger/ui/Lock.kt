@@ -11,10 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Backspace
-import androidx.compose.material.icons.outlined.Fingerprint
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,7 +33,7 @@ import kotlinx.coroutines.delay
 private const val WEAK = BiometricManager.Authenticators.BIOMETRIC_WEAK
 
 @Composable
-fun LockScreen(prefs: Prefs, activity: FragmentActivity, onUnlock: () -> Unit) {
+fun LockScreen(prefs: Prefs, activity: FragmentActivity, promptAtOnce: Boolean = true, onUnlock: () -> Unit) {
     var pin by remember { mutableStateOf("") }
     val pattern = prefs.lockType == Prefs.PATTERN
     val ask = if (pattern) "Draw your pattern" else "Enter your PIN"
@@ -59,7 +55,7 @@ fun LockScreen(prefs: Prefs, activity: FragmentActivity, onUnlock: () -> Unit) {
         )
     }
 
-    LaunchedEffect(Unit) { if (canUseBiometric) askBiometric() }
+    LaunchedEffect(Unit) { if (canUseBiometric && promptAtOnce) askBiometric() }
     // Slows down guessing after several wrong PINs.
     LaunchedEffect(waiting) {
         if (waiting) {
@@ -95,7 +91,7 @@ fun LockScreen(prefs: Prefs, activity: FragmentActivity, onUnlock: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(Icons.Outlined.Lock, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
+        Icon(Ic.Lock, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
         Text("Stash is locked", style = MaterialTheme.typography.titleLarge)
         Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (pattern) {
@@ -103,7 +99,7 @@ fun LockScreen(prefs: Prefs, activity: FragmentActivity, onUnlock: () -> Unit) {
             PatternPad(enabled = !waiting) { attempt(it) }
             Spacer(Modifier.height(16.dp))
             if (canUseBiometric) FilledTonalIconButton({ askBiometric() }, Modifier.size(68.dp)) {
-                Icon(Icons.Outlined.Fingerprint, "Fingerprint")
+                Icon(Ic.Fingerprint, "Fingerprint")
             }
         } else {
             Spacer(Modifier.height(16.dp))
@@ -123,8 +119,8 @@ fun LockScreen(prefs: Prefs, activity: FragmentActivity, onUnlock: () -> Unit) {
                             modifier = Modifier.size(68.dp),
                         ) {
                             when (key) {
-                                "bio" -> Icon(Icons.Outlined.Fingerprint, "Fingerprint")
-                                "del" -> Icon(Icons.AutoMirrored.Outlined.Backspace, "Delete digit")
+                                "bio" -> Icon(Ic.Fingerprint, "Fingerprint")
+                                "del" -> Icon(Ic.Backspace, "Delete digit")
                                 else -> Text(key, style = MaterialTheme.typography.headlineSmall)
                             }
                         }

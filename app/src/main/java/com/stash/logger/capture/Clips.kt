@@ -25,7 +25,7 @@ object Clips {
             return
         }
         val data = runCatching { manager.primaryClip }.getOrNull()
-        Log.i(ReadActivity.TAG, if (data == null) "clipboard read: nothing returned" else "clipboard read: ok")
+        Log.i(ClipReader.TAG, if (data == null) "clipboard read: nothing returned" else "clipboard read: ok")
         DebugLog.log("clipboard") {
             val d = data?.description ?: return@log "read ($method): nothing returned"
             val hidden = d.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true
@@ -83,7 +83,7 @@ object Clips {
             } else {
                 dao.update(old.copy(copiedAt = now, clipStamp = stamp, times = old.times + 1, sourceApp = sourceApp ?: old.sourceApp))
             }
-            Log.i(ReadActivity.TAG, "picture saved")
+            Log.i(ClipReader.TAG, "picture saved")
             DebugLog.log("clipboard") { "picture saved: ${saved.description}" }
         }
     }
@@ -95,12 +95,12 @@ object Clips {
         if (text.isBlank()) return
         app.io.launch {
             if (stamp != 0L && stamp == app.prefs.lastClipStamp) {
-                Log.i(ReadActivity.TAG, "clip already saved")
+                Log.i(ClipReader.TAG, "clip already saved")
                 DebugLog.log("clipboard") { "already saved, skipped" }
                 return@launch
             }
             app.prefs.lastClipStamp = stamp
-            Log.i(ReadActivity.TAG, "clip saved")
+            Log.i(ClipReader.TAG, "clip saved")
             DebugLog.log("clipboard") { "saved, ${text.length} characters" }
             val dao = app.db.clips()
             val now = System.currentTimeMillis()

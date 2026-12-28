@@ -1,8 +1,6 @@
 package com.stash.logger.ui
 
 import androidx.compose.ui.draw.clip
-import androidx.compose.material.icons.outlined.SearchOff
-import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
@@ -24,10 +22,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -179,7 +173,7 @@ fun NotifList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
         if (grouped && openApp.isNotEmpty()) {
             val name = rows.firstOrNull()?.appName ?: groups.firstOrNull { it.pkg == openApp }?.appName ?: openApp
             Row(Modifier.padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton({ openApp = ""; selected = emptySet() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "All apps") }
+                IconButton({ openApp = ""; selected = emptySet() }) { Icon(Ic.Back, "All apps") }
                 AppIcon(openApp, name, size = 28)
                 Spacer(Modifier.width(10.dp))
                 Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -188,9 +182,9 @@ fun NotifList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
 
         if (if (listingApps) groups.isEmpty() else rows.isEmpty()) {
             if (query.isEmpty() && filter == NotifFilter()) {
-                EmptyState(Icons.Outlined.NotificationsNone, "No notifications yet", "New ones will appear here as they arrive.")
+                EmptyState(Ic.Bell, "No notifications yet", "New ones will appear here as they arrive.")
             } else {
-                EmptyState(Icons.Outlined.SearchOff, "Nothing matches", "Try another search, or tap All to clear the filters.")
+                EmptyState(Ic.SearchOff, "Nothing matches", "Try another search, or tap All to clear the filters.")
             }
         }
 
@@ -296,7 +290,7 @@ private fun NotifCard(row: Notif, selecting: Boolean, selected: Boolean, onClick
     CardBox(selected = selected) {
         Row(Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(16.dp)) {
             if (selecting) {
-                Icon(if (selected) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked, null, tint = colors.primary)
+                Icon(if (selected) Ic.Check else Ic.Circle, null, tint = colors.primary)
                 Spacer(Modifier.width(12.dp))
             }
             AppIcon(row.pkg, row.appName, size = 40)

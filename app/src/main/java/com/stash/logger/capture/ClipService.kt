@@ -3,16 +3,16 @@ package com.stash.logger.capture
 import com.stash.logger.DebugLog
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
-import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import com.stash.logger.App
+import com.stash.logger.ui.MainActivity
 
 /**
- * Notices likely copy actions, then opens an invisible screen ([ReadActivity]) to read the
+ * Notices likely copy actions, then borrows focus for a moment ([ClipReader]) to read the
  * clipboard, because Android only lets the app in use read it.
  * The log lines never include clipboard contents or screen text.
  */
@@ -22,6 +22,7 @@ class ClipService : AccessibilityService() {
     private var lastSelectionAt = 0L
     private var lastReadAt = 0L
     private var lastApp: String? = null
+    private var reader: ClipReader? = null
 
     /** "Copy", "Cut" and "copied" messages in the phone's own language. */
     private var copyLabels = emptyList<String>()
@@ -31,8 +32,9 @@ class ClipService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        reader = ClipReader(this)
         loadWords()
-        Log.i(ReadActivity.TAG, "copy detection on, ${copiedMessages.size} translated messages")
+        Log.i(ClipReader.TAG, "copy detection on, ${copiedMessages.size} translated messages")
         DebugLog.log("clipboard") { "accessibility service on; labels=$copyLabels messages=$copiedMessages" }
     }
 
@@ -65,7 +67,7 @@ class ClipService : AccessibilityService() {
             else -> null
         } ?: return
 
-        Log.i(ReadActivity.TAG, "copy noticed: $reason in $pkg")
+        Log.i(ClipReader.TAG, "copy noticed: $reason in $pkg")
         DebugLog.log("clipboard") { "copy noticed: $reason in $pkg" }
         lastSelectionAt = 0
         source = lastApp
@@ -79,18 +81,13 @@ class ClipService : AccessibilityService() {
     }
 
     private fun openReader() {
+        // Stash reads its own copies itself; taking focus from it would only disturb its keyboard.
+        if (MainActivity.inFront) return
         val now = SystemClock.uptimeMillis()
         // One copy often raises both a button event and a "copied" message.
         if (now - lastReadAt < 1000) return
         lastReadAt = now
-        val intent = Intent(this, ReadActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
-            .putExtra(ReadActivity.EXTRA_SOURCE, source)
-        runCatching { startActivity(intent) }
-            .onFailure {
-                Log.w(ReadActivity.TAG, "could not open the reading screen", it)
-                DebugLog.log("error") { "could not open the reading screen: $it" }
-            }
+        reader?.read(source)
     }
 
     @SuppressLint("DiscouragedApi")
@@ -114,6 +111,7 @@ class ClipService : AccessibilityService() {
     override fun onDestroy() {
         DebugLog.log("clipboard") { "accessibility service stopped" }
         handler.removeCallbacksAndMessages(null)
+        reader?.close()
         super.onDestroy()
     }
 

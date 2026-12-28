@@ -4,12 +4,6 @@ import com.stash.logger.Prefs
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.BatteryFull
-import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.Notifications
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -70,16 +64,16 @@ fun PermissionRows() {
     val accessibility = remember(tick) { enabled(context, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) }
     val battery = remember(tick) { context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName) }
 
-    PermissionRow(Icons.Outlined.Notifications, "Notification access", "Needed to log notifications", notifications) {
+    PermissionRow(Ic.Bell, "Notification access", "Needed to log notifications", notifications) {
         context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
     }
-    PermissionRow(Icons.Outlined.ContentPaste, "Clipboard capture (accessibility)", "Turn on \"Stash clipboard capture\"", accessibility) {
+    PermissionRow(Ic.Clipboard, "Clipboard capture (accessibility)", "Turn on \"Stash clipboard capture\"", accessibility) {
         context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
-    PermissionRow(Icons.Outlined.BatteryFull, "Run without battery limits", "Stops the phone from closing Stash", battery) {
+    PermissionRow(Ic.Battery, "Run without battery limits", "Stops the phone from closing Stash", battery) {
         context.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")))
     }
-    PermissionRow(Icons.Outlined.Info, "Greyed out or \"restricted\"?", "Open App info, tap the three dots, then Allow restricted settings", null) {
+    PermissionRow(Ic.Info, "Greyed out or \"restricted\"?", "Open App info, tap the three dots, then Allow restricted settings", null) {
         context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
     }
 }
@@ -111,7 +105,7 @@ fun SetupScreen(app: App, onDone: () -> Unit) {
         Text("Set up logging", style = MaterialTheme.typography.headlineSmall)
         Text("Everything stays on this phone.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         PermissionRows()
-        PermissionRow(Icons.Outlined.Lock, "App lock (optional)", "Protect your history with a PIN", if (hasPin) true else false) { setPin = true }
+        PermissionRow(Ic.Lock, "App lock (optional)", "Protect your history with a PIN", if (hasPin) true else false) { setPin = true }
         Button(onDone, Modifier.fillMaxWidth().padding(top = 16.dp)) { Text("Continue") }
     }
     if (setPin) PinDialog({ setPin = false }) { app.prefs.setLock(Prefs.PIN, it); hasPin = true }

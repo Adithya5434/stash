@@ -1,5 +1,8 @@
 package com.stash.logger.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.foundation.layout.Row
 import com.stash.logger.Prefs
 import com.stash.logger.DebugLog
 import com.stash.logger.App
@@ -22,9 +25,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -88,10 +88,11 @@ fun ImageViewer(path: String, onClose: () -> Unit) {
                 maxPixels = 2048,
             )
             IconButton(onClose, Modifier.align(Alignment.TopStart).padding(8.dp)) {
-                Icon(Icons.Outlined.Close, "Close", tint = Color.White)
+                Icon(Ic.Close, "Close", tint = Color.White)
             }
-            IconButton({ download(path) }, Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-                Icon(Icons.Outlined.FileDownload, "Download", tint = Color.White)
+            Row(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                IconButton({ download(path) }) { Icon(Ic.Download, "Download", tint = Color.White) }
+                CompositionLocalProvider(LocalContentColor provides Color.White) { LockButton() }
             }
         }
     }

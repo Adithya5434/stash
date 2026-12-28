@@ -22,13 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,9 +50,10 @@ import java.io.File
 private fun DetailScaffold(title: String, onBack: () -> Unit, actions: @Composable () -> Unit, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
+            IconButton(onBack) { Icon(Ic.Back, "Back") }
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             actions()
+            LockButton()
         }
         SelectionContainer {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) { content() }
@@ -118,9 +112,9 @@ fun NotifDetail(app: App, id: Long, onBack: () -> Unit) {
 
     DetailScaffold("Details", onBack, {
         if (row != null) {
-            IconButton({ copyText(context, asText(row)) }) { Icon(Icons.Outlined.ContentCopy, "Copy all") }
-            IconButton({ share(context, asText(row)) }) { Icon(Icons.Outlined.Share, "Share") }
-            IconButton({ confirm = true }) { Icon(Icons.Outlined.Delete, "Delete") }
+            IconButton({ copyText(context, asText(row)) }) { Icon(Ic.Copy, "Copy all") }
+            IconButton({ share(context, asText(row)) }) { Icon(Ic.Share, "Share") }
+            IconButton({ confirm = true }) { Icon(Ic.Trash, "Delete") }
         }
     }) {
         if (row == null) return@DetailScaffold
@@ -208,10 +202,10 @@ fun ClipDetail(app: App, id: Long, onBack: () -> Unit) {
     DetailScaffold("Copied item", onBack, {
         if (row != null) {
             IconButton({ scope.launch { dao.update(row.copy(pinned = !row.pinned)) } }) {
-                Icon(if (row.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, "Pin")
+                Icon(if (row.pinned) Ic.PinOn else Ic.Pin, "Pin")
             }
-            IconButton({ shareClips(context, listOf(row)) }) { Icon(Icons.Outlined.Share, "Share") }
-            IconButton({ confirm = true }) { Icon(Icons.Outlined.Delete, "Delete") }
+            IconButton({ shareClips(context, listOf(row)) }) { Icon(Ic.Share, "Share") }
+            IconButton({ confirm = true }) { Icon(Ic.Trash, "Delete") }
         }
     }) {
         if (row == null) return@DetailScaffold

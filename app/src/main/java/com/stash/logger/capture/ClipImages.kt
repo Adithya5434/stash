@@ -49,7 +49,7 @@ object ClipImages {
             temp.delete()
         }
     }.onFailure {
-        Log.w(ReadActivity.TAG, "could not save the copied picture: ${it.javaClass.simpleName}")
+        Log.w(ClipReader.TAG, "could not save the copied picture: ${it.javaClass.simpleName}")
         DebugLog.log("error") { "could not save the copied picture from $uri: $it" }
     }.getOrNull()
 }

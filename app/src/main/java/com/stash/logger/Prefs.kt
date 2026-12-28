@@ -12,7 +12,7 @@ class Prefs(context: Context) {
     private val p = context.getSharedPreferences("stash", Context.MODE_PRIVATE)
 
     var theme: String
-        get() = p.getString("theme", "Midnight")!!
+        get() = p.getString("theme", "Midnight")!!.let { if (it == "System") "Light" else it }
         set(v) = p.edit().putString("theme", v).apply()
     var logNotifications: Boolean
         get() = p.getBoolean("logNotifications", true)

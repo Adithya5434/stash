@@ -3,25 +3,10 @@ package com.stash.logger.ui
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.Download
 import com.stash.logger.Prefs
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.NotificationsOff
-import androidx.compose.material.icons.outlined.VerifiedUser
-import androidx.compose.material.icons.outlined.DeleteForever
-import androidx.compose.material.icons.outlined.TableChart
-import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Block
-import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Lock
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -94,7 +79,10 @@ fun SettingsScreen(app: App, onSecure: () -> Unit, onPage: (String) -> Unit) {
     val exportCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { export(it, true) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Text("Settings", Modifier.padding(top = 8.dp, bottom = 4.dp), style = MaterialTheme.typography.headlineSmall)
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Settings", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+            LockButton()
+        }
         SectionTitle("Security and privacy")
         Group {
             val lock = when {
@@ -102,36 +90,36 @@ fun SettingsScreen(app: App, onSecure: () -> Unit, onPage: (String) -> Unit) {
                 prefs.lockType == Prefs.PATTERN -> "Pattern"
                 else -> "PIN"
             }
-            Item(Icons.Outlined.Lock, "App lock", lock) { onPage("lock") }
+            Item(Ic.Lock, "App lock", lock) { onPage("lock") }
         }
         Group {
             val missing = missingPermissions(context)
-            Item(Icons.Outlined.VerifiedUser, "Permissions", if (missing == 0) "All allowed" else "$missing needed") { onPage("permissions") }
+            Item(Ic.Shield, "Permissions", if (missing == 0) "All allowed" else "$missing needed") { onPage("permissions") }
         }
         key(version) {
             Group {
-                Toggle(Icons.Outlined.VisibilityOff, "Block screenshots", prefs.blockScreenshots) { changed { prefs.blockScreenshots = it; onSecure() } }
+                Toggle(Ic.EyeOff, "Block screenshots", prefs.blockScreenshots) { changed { prefs.blockScreenshots = it; onSecure() } }
             }
             SectionTitle("Appearance")
-            Group { Item(Icons.Outlined.Palette, "Theme", prefs.theme) { onPage("theme") } }
+            Group { Item(Ic.Palette, "Theme", prefs.theme) { onPage("theme") } }
             SectionTitle("Logging")
             Group {
-                Toggle(Icons.Outlined.Notifications, "Log notifications", prefs.logNotifications) { changed { prefs.logNotifications = it } }
-                Toggle(Icons.Outlined.ContentPaste, "Log clipboard", prefs.logClipboard) { changed { prefs.logClipboard = it } }
-                Item(Icons.Outlined.NotificationsOff, "Blacklist apps: notifications", "${prefs.ignored.size}") { onPage("blockNotifications") }
-                Item(Icons.Outlined.Block, "Blacklist apps: clipboard", "${prefs.clipIgnored.size}") { onPage("blockClipboard") }
-                Item(Icons.Outlined.History, "Keep history", keepLabel(prefs.keepDays)) { pickKeep = true }
+                Toggle(Ic.Bell, "Log notifications", prefs.logNotifications) { changed { prefs.logNotifications = it } }
+                Toggle(Ic.Clipboard, "Log clipboard", prefs.logClipboard) { changed { prefs.logClipboard = it } }
+                Item(Ic.BellOff, "Blacklist apps: notifications", "${prefs.ignored.size}") { onPage("blockNotifications") }
+                Item(Ic.Ban, "Blacklist apps: clipboard", "${prefs.clipIgnored.size}") { onPage("blockClipboard") }
+                Item(Ic.History, "Keep history", keepLabel(prefs.keepDays)) { pickKeep = true }
             }
         }
         SectionTitle("Data")
         Group {
-            Item(Icons.Outlined.Download, "Downloads", "") { onPage("downloads") }
-            Item(Icons.Outlined.FileDownload, "Export as JSON", "Everything") { exportJson.launch("stash-export.json") }
-            Item(Icons.Outlined.TableChart, "Export as CSV", "Main fields") { exportCsv.launch("stash-export.csv") }
-            Item(Icons.Outlined.DeleteForever, "Delete everything", "", danger = true) { erase = true }
+            Item(Ic.Download, "Downloads", "") { onPage("downloads") }
+            Item(Ic.Braces, "Export as JSON", "Everything") { exportJson.launch("stash-export.json") }
+            Item(Ic.Table, "Export as CSV", "Main fields") { exportCsv.launch("stash-export.csv") }
+            Item(Ic.TrashAll, "Delete everything", "", danger = true) { erase = true }
         }
         SectionTitle("Advanced")
-        Group { Item(Icons.Outlined.Code, "Developer options", if (prefs.debugLog) "Logging" else "") { onPage("developer") } }
+        Group { Item(Ic.Code, "Developer options", if (prefs.debugLog) "Logging" else "") { onPage("developer") } }
         Text(
             "Stash has no internet permission. Exports are not encrypted.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

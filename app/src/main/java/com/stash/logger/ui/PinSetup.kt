@@ -1,5 +1,6 @@
 package com.stash.logger.ui
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,10 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Backspace
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,25 +58,10 @@ fun PinDialog(onDismiss: () -> Unit, onSet: (String) -> Unit) {
         }
     }
 
-    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        // A dialog has its own window: keep the clock and battery icons readable on it.
-        val view = LocalView.current
-        val light = colors.background.luminance() > 0.5f
-        SideEffect {
-            val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
-            WindowCompat.getInsetsController(window, view).apply {
-                isAppearanceLightStatusBars = light
-                isAppearanceLightNavigationBars = light
-            }
-        }
-        Surface(Modifier.fillMaxSize(), color = colors.background) {
-            Column(Modifier.safeDrawingPadding().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    IconButton(onDismiss) { Icon(Icons.Outlined.Close, "Cancel") }
-                }
+    SetupDialog(onDismiss) {
                 Spacer(Modifier.weight(1f))
                 Box(Modifier.size(64.dp).background(colors.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Lock, null, Modifier.size(28.dp), tint = colors.onPrimaryContainer)
+                    Icon(Ic.Lock, null, Modifier.size(28.dp), tint = colors.onPrimaryContainer)
                 }
                 Spacer(Modifier.height(16.dp))
                 Text(if (confirming) "Confirm your PIN" else "Create a PIN", style = MaterialTheme.typography.headlineSmall)
@@ -104,7 +86,7 @@ fun PinDialog(onDismiss: () -> Unit, onSet: (String) -> Unit) {
                                 when (key) {
                                     "" -> Spacer(Modifier.size(72.dp))
                                     "del" -> Key(Color.Transparent, { entry = entry.dropLast(1) }) {
-                                        Icon(Icons.AutoMirrored.Outlined.Backspace, "Delete digit")
+                                        Icon(Ic.Backspace, "Delete digit")
                                     }
                                     else -> Key(colors.surfaceVariant, {
                                         if (entry.length < (if (confirming) first.length else LONGEST)) { entry += key; error = "" }
@@ -124,6 +106,30 @@ fun PinDialog(onDismiss: () -> Unit, onSet: (String) -> Unit) {
                     Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant, textAlign = TextAlign.Center,
                 )
+    }
+}
+
+/** A full screen with a close button, used to choose a PIN or a pattern. */
+@Composable
+fun SetupDialog(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        // A dialog has its own window: keep the clock and battery icons readable on it.
+        val view = LocalView.current
+        val light = colors.background.luminance() > 0.5f
+        SideEffect {
+            val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = light
+                isAppearanceLightNavigationBars = light
+            }
+        }
+        Surface(Modifier.fillMaxSize(), color = colors.background) {
+            Column(Modifier.safeDrawingPadding().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    IconButton(onDismiss) { Icon(Ic.Close, "Cancel") }
+                }
+                content()
             }
         }
     }
