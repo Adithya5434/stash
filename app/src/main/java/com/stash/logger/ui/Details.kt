@@ -186,7 +186,7 @@ fun NotifDetail(app: App, id: Long, onBack: () -> Unit) {
     }
 
     if (confirm) ConfirmDialog("Delete this notification?", "It cannot be undone from here.", "Delete", { confirm = false }) {
-        scope.launch { dao.delete(listOf(id)); onBack() }
+        scope.launch { dao.delete(listOf(id) + dao.copiesOf(listOf(id)).map { it.id }); onBack() }
     }
 }
 

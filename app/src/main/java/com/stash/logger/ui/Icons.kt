@@ -61,6 +61,8 @@ object Ic {
     val Share by lazy { icon("share", circle(18f, 5f, 3f), circle(6f, 12f, 3f), circle(18f, 19f, 3f), "M8.6 13.5l6.8 4M15.4 6.5l-6.8 4") }
     val Trash by lazy { icon("trash", TRASH, "M10 11v6M14 11v6") }
     val TrashAll by lazy { icon("trashAll", TRASH, "M10 11.5l4 5M14 11.5l-4 5") }
+    val ChevronDown by lazy { icon("chevronDown", "M6 9.5l6 6 6-6") }
+    val ChevronUp by lazy { icon("chevronUp", "M6 14.5l6-6 6 6") }
     val Close by lazy { icon("close", "M6 6l12 12M18 6L6 18") }
     val SelectAll by lazy { icon("selectAll", "M2.5 12.5L7 17 17 7", "M12.5 16.5l.5.5 9-9.5") }
     val Lock by lazy { icon("lock", box(4f, 11f, 16f, 10f, 3f), "M8 11V7a4 4 0 0 1 8 0v4", "M12 15v2") }

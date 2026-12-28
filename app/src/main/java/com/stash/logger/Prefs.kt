@@ -14,6 +14,10 @@ class Prefs(context: Context) {
     var theme: String
         get() = p.getString("theme", "Midnight")!!.let { if (it == "System") "Light" else it }
         set(v) = p.edit().putString("theme", v).apply()
+    /** Notification cards show only app, time, title and text. */
+    var simpleNotifs: Boolean
+        get() = p.getBoolean("simpleNotifs", true)
+        set(v) = p.edit().putBoolean("simpleNotifs", v).apply()
     var logNotifications: Boolean
         get() = p.getBoolean("logNotifications", true)
         set(v) = p.edit().putBoolean("logNotifications", v).apply()

@@ -87,6 +87,7 @@ fun NotifList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
     var searching by rememberSaveable { mutableStateOf(false) }
     var limit by rememberSaveable { mutableIntStateOf(200) }
     var showFilters by remember { mutableStateOf(false) }
+    var simple by rememberSaveable { mutableStateOf(app.prefs.simpleNotifs) }
     var grouped by rememberSaveable { mutableStateOf(false) }
     /** The app opened from the grouped view; empty while the apps themselves are listed. */
     var openApp by rememberSaveable { mutableStateOf("") }
@@ -96,7 +97,8 @@ fun NotifList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
     val context = LocalContext.current
     val dao = app.db.notifications()
 
-    val listingApps = grouped && openApp.isEmpty()
+    // In the Simple view apps unfold in place, so the list of apps stays on screen.
+    val listingApps = grouped && (simple || openApp.isEmpty())
     val applied = if (grouped && openApp.isNotEmpty()) filter.copy(apps = setOf(openApp)) else filter
     val start = when (applied.days) {
         0 -> 0L
@@ -126,14 +128,18 @@ fun NotifList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
             filter.removedByApp, filter.sort,
         )
     }.collectAsState(emptyList())
+    val lines = remember(rows, simple, query, start, end, filter.sort) {
+        if (simple) linesOf(rows, query, start, end, filter.sort) else emptyList()
+    }
     val today by remember { dao.countSince(startOfDay()) }.collectAsState(0)
 
     fun delete(ids: List<Long>) {
         scope.launch {
-            val removed = dao.byIds(ids)
-            dao.delete(ids)
+            val chosen = dao.byIds(ids)
+            val removed = chosen + dao.copiesOf(ids)
+            dao.delete(removed.map { it.id })
             selected = emptySet()
-            val result = snackbar.showSnackbar("${removed.size} deleted", "Undo", duration = SnackbarDuration.Long)
+            val result = snackbar.showSnackbar("${chosen.size} deleted", "Undo", duration = SnackbarDuration.Long)
             if (result == SnackbarResult.ActionPerformed) dao.insert(removed)
         }
     }
@@ -164,13 +170,15 @@ fun NotifList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
             Pill("All", filter == NotifFilter() && !grouped) { filter = NotifFilter(); grouped = false; openApp = "" }
             Pill("By app", grouped) { grouped = !grouped; openApp = ""; selected = emptySet() }
             Pill("Today", filter.days == 1) { filter = filter.copy(days = if (filter.days == 1) 0 else 1) }
-            Pill("Updated", filter.updated) { filter = filter.copy(updated = !filter.updated) }
-            Pill("Ongoing", filter.ongoing) { filter = filter.copy(ongoing = !filter.ongoing) }
-            Pill("Removed", filter.removed) { filter = filter.copy(removed = !filter.removed) }
-            Pill("Removed by app", filter.removedByApp) { filter = filter.copy(removedByApp = !filter.removedByApp) }
+            if (!simple) {
+                Pill("Updated", filter.updated) { filter = filter.copy(updated = !filter.updated) }
+                Pill("Ongoing", filter.ongoing) { filter = filter.copy(ongoing = !filter.ongoing) }
+                Pill("Removed", filter.removed) { filter = filter.copy(removed = !filter.removed) }
+                Pill("Removed by app", filter.removedByApp) { filter = filter.copy(removedByApp = !filter.removedByApp) }
+            }
         }
 
-        if (grouped && openApp.isNotEmpty()) {
+        if (!simple && grouped && openApp.isNotEmpty()) {
             val name = rows.firstOrNull()?.appName ?: groups.firstOrNull { it.pkg == openApp }?.appName ?: openApp
             Row(Modifier.padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton({ openApp = ""; selected = emptySet() }) { Icon(Ic.Back, "All apps") }
@@ -188,14 +196,56 @@ fun NotifList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
             }
         }
 
-        if (listingApps) LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 12.dp), state = groupScroll) {
+        if (simple && grouped) LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 8.dp), state = groupScroll) {
+            groups.forEachIndexed { index, group ->
+                val expanded = group.pkg == openApp
+                val children = if (expanded) lines.filter { it.row.pkg == group.pkg } else emptyList()
+                val lastGroup = index == groups.lastIndex
+                item(key = "a${group.pkg}") {
+                    SimpleApp(group, expanded, first = index == 0, last = lastGroup && children.isEmpty()) {
+                        openApp = if (expanded) "" else group.pkg
+                        limit = 200
+                        selected = emptySet()
+                    }
+                }
+                items(children, key = { it.key }) { line ->
+                    val id = line.row.id
+                    SimpleNotif(
+                        line, underApp = true, first = false, last = lastGroup && line.key == children.last().key,
+                        selecting = selected.isNotEmpty(), selected = id in selected,
+                        onClick = { if (selected.isEmpty()) onOpen(id) else selected = selected.toggle(id) },
+                        onLongClick = { selected = selected.toggle(id) },
+                    )
+                }
+                if (expanded && rows.size >= limit) item { TextButton({ limit += 200 }, Modifier.fillMaxWidth()) { Text("Show older") } }
+            }
+        } else if (listingApps) LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 12.dp), state = groupScroll) {
             items(groups, key = { it.pkg }) { group ->
                 GroupCard(group) { openApp = group.pkg; limit = 200 }
             }
         } else LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             var day = ""
-            rows.forEach { row ->
-                val label = if (filter.sort == 2) row.appName else dayLabel(row.postedAt)
+            fun labelOf(at: Long, appName: String) = if (filter.sort == 2) appName else dayLabel(at)
+            if (simple) lines.forEachIndexed { index, line ->
+                val label = labelOf(line.at, line.row.appName)
+                val firstOfDay = label != day
+                val next = lines.getOrNull(index + 1)
+                val lastOfDay = next == null || labelOf(next.at, next.row.appName) != label
+                if (firstOfDay) {
+                    day = label
+                    item(key = "h$label${line.key}") { SectionTitle(label) }
+                }
+                item(key = line.key) {
+                    val id = line.row.id
+                    SimpleNotif(
+                        line, underApp = false, first = firstOfDay, last = lastOfDay,
+                        selecting = selected.isNotEmpty(), selected = id in selected,
+                        onClick = { if (selected.isEmpty()) onOpen(id) else selected = selected.toggle(id) },
+                        onLongClick = { selected = selected.toggle(id) },
+                    )
+                }
+            } else rows.forEach { row ->
+                val label = labelOf(row.postedAt, row.appName)
                 if (label != day) {
                     day = label
                     item(key = "h$label${row.id}") { SectionTitle(label) }
@@ -221,23 +271,33 @@ fun NotifList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
                     Text("Filters", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                     TextButton({ filter = NotifFilter() }) { Text("Reset") }
                 }
+                Chips("View", listOf(true to "Simple", false to "Advanced"), { simple == it }) {
+                    simple = it
+                    app.prefs.simpleNotifs = it
+                    openApp = ""
+                    selected = emptySet()
+                    // Nothing hidden from the Simple view may keep filtering it.
+                    if (it) filter = NotifFilter(apps = filter.apps, days = filter.days, from = filter.from, to = filter.to, sort = filter.sort)
+                }
                 Chips("Apps", apps.map { it.pkg to it.appName }, { it in filter.apps }) { filter = filter.copy(apps = filter.apps.toggle(it)) }
                 Chips("Date", listOf(1 to "Today", 7 to "7 days", 30 to "30 days", -1 to "Custom range"), { filter.days == it }) {
                     if (it == -1) pickDates = true else filter = filter.copy(days = if (filter.days == it) 0 else it)
                 }
-                Chips("Category", CATEGORIES, { it in filter.categories }) { filter = filter.copy(categories = filter.categories.toggle(it)) }
-                Chips("Importance", listOf(1 to "High", 2 to "Default", 3 to "Silent"), { filter.importance == it }) {
-                    filter = filter.copy(importance = if (filter.importance == it) 0 else it)
-                }
-                Chips(
-                    "Type", listOf(0 to "Ongoing", 1 to "Has image", 2 to "Has actions", 3 to "Removed"),
-                    { listOf(filter.ongoing, filter.image, filter.actions, filter.removed)[it] },
-                ) {
-                    filter = when (it) {
-                        0 -> filter.copy(ongoing = !filter.ongoing)
-                        1 -> filter.copy(image = !filter.image)
-                        2 -> filter.copy(actions = !filter.actions)
-                        else -> filter.copy(removed = !filter.removed)
+                if (!simple) {
+                    Chips("Category", CATEGORIES, { it in filter.categories }) { filter = filter.copy(categories = filter.categories.toggle(it)) }
+                    Chips("Importance", listOf(1 to "High", 2 to "Default", 3 to "Silent"), { filter.importance == it }) {
+                        filter = filter.copy(importance = if (filter.importance == it) 0 else it)
+                    }
+                    Chips(
+                        "Type", listOf(0 to "Ongoing", 1 to "Has image", 2 to "Has actions", 3 to "Removed"),
+                        { listOf(filter.ongoing, filter.image, filter.actions, filter.removed)[it] },
+                    ) {
+                        filter = when (it) {
+                            0 -> filter.copy(ongoing = !filter.ongoing)
+                            1 -> filter.copy(image = !filter.image)
+                            2 -> filter.copy(actions = !filter.actions)
+                            else -> filter.copy(removed = !filter.removed)
+                        }
                     }
                 }
                 Chips("Sort", listOf(0 to "Newest", 1 to "Oldest", 2 to "App name"), { filter.sort == it }) { filter = filter.copy(sort = it) }

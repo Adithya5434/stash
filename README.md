@@ -10,7 +10,9 @@ Android forgets a notification once it is swiped away, and the clipboard holds o
 
 ### Notifications
 - Saves the title, text and pictures, including updates and removals
-- Search, filters (today, updated, ongoing, removed, removed by app) and grouping by app
+- **Simple** view (default): app, time, title and text, like Android's notification history, with one row per chat message
+- **Advanced** view: pictures, status labels and extra filters (updated, ongoing, removed, removed by app). Switch under **Filters**
+- Search and grouping by app
 
 ### Clipboard
 - Saves copied text and pictures, with the app they were likely copied from

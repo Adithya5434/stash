@@ -65,7 +65,23 @@ data class Clip(
 
 data class AppRef(val pkg: String, val appName: String)
 
-data class AppGroup(val pkg: String, val appName: String, val count: Int, val latest: Long)
+/** [lines] also counts the earlier messages held inside message notifications. */
+data class AppGroup(val pkg: String, val appName: String, val count: Int, val latest: Long, val lines: Int)
+
+/**
+ * Apps such as WhatsApp post a "group summary" alongside each message, repeating it. Like the phone's
+ * own history, the lists leave a summary out when a real notification from that app came with it.
+ * Nothing is deleted: exports still hold both.
+ */
+private const val NOT_A_COPY = """
+        NOT (notifications.details LIKE '%"Flags","%group summary%' AND EXISTS (
+            SELECT 1 FROM notifications c
+            WHERE c.pkg = notifications.pkg AND c.details NOT LIKE '%"Flags","%group summary%'
+              AND (c.postedAt BETWEEN notifications.postedAt - 3000 AND notifications.postedAt + 3000
+                -- A chat notification updated since then has moved on from the summary's time.
+                -- WhatsApp's chats have no category, so they are known by their messaging layout.
+                OR (c.details LIKE '%"Template","MessagingStyle"%' AND c.updatedAt >= notifications.postedAt - 3000))))
+"""
 
 /** The notification filters, shared by the flat list and the per-app counts. */
 private const val NOTIF_MATCHES = """
@@ -77,7 +93,7 @@ private const val NOTIF_MATCHES = """
         AND (NOT :ongoing OR ongoing) AND (NOT :image OR hasImage)
         AND (NOT :actions OR hasActions) AND (NOT :removed OR removedAt IS NOT NULL)
         AND (NOT :updated OR history != '[]') AND (NOT :removedByApp OR removeReason = 'Removed by the app')
-"""
+        AND """ + NOT_A_COPY
 
 @Dao
 interface NotifDao {
@@ -98,7 +114,9 @@ interface NotifDao {
 
     /** The same matches as [search], counted per app. */
     @Query(
-        "SELECT pkg, MAX(appName) AS appName, COUNT(*) AS count, MAX(postedAt) AS latest FROM notifications WHERE " +
+        "SELECT pkg, MAX(appName) AS appName, COUNT(*) AS count, MAX(postedAt) AS latest, " +
+            """SUM(1 + CASE WHEN category = 'msg' OR details LIKE '%"Template","MessagingStyle"%' THEN (LENGTH(history) - LENGTH(REPLACE(history, '{"at":', ''))) / 6 ELSE 0 END) AS lines """ +
+            "FROM notifications WHERE " +
             NOTIF_MATCHES +
             """ GROUP BY pkg ORDER BY
           CASE WHEN :sort = 2 THEN MAX(appName) END COLLATE NOCASE ASC,
@@ -124,7 +142,7 @@ interface NotifDao {
     @Query("SELECT pkg, MAX(appName) AS appName FROM notifications GROUP BY pkg ORDER BY appName COLLATE NOCASE")
     fun apps(): Flow<List<AppRef>>
 
-    @Query("SELECT COUNT(*) FROM notifications WHERE postedAt >= :from")
+    @Query("SELECT COUNT(*) FROM notifications WHERE postedAt >= :from AND " + NOT_A_COPY)
     fun countSince(from: Long): Flow<Int>
 
     @Query("SELECT iconPath FROM notifications WHERE iconPath IS NOT NULL UNION SELECT picturePath FROM notifications WHERE picturePath IS NOT NULL")
@@ -132,6 +150,14 @@ interface NotifDao {
 
     @Query("SELECT * FROM notifications WHERE id IN (:ids)")
     suspend fun byIds(ids: List<Long>): List<Notif>
+
+    /** The hidden summaries of these rows, so that deleting a message does not bring its copy to light. */
+    @Query(
+        """SELECT * FROM notifications s WHERE s.details LIKE '%"Flags","%group summary%' AND s.id NOT IN (:ids) AND EXISTS (
+            SELECT 1 FROM notifications c WHERE c.id IN (:ids) AND c.pkg = s.pkg
+              AND c.postedAt BETWEEN s.postedAt - 3000 AND s.postedAt + 3000)"""
+    )
+    suspend fun copiesOf(ids: List<Long>): List<Notif>
 
     @Query("SELECT * FROM notifications ORDER BY postedAt DESC")
     suspend fun all(): List<Notif>
