@@ -1,5 +1,8 @@
 package com.stash.logger.ui
 
+import androidx.compose.material3.Switch
+import android.content.pm.ApplicationInfo
+import android.content.Intent
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -50,7 +53,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.stash.logger.App
-import com.stash.logger.data.AppRef
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -128,14 +130,24 @@ private fun ThemeCard(palette: Palette, selected: Boolean, onClick: () -> Unit) 
     }
 }
 
-private var installed: List<AppRef>? = null
+/** [system] marks parts of the phone that have no icon of their own in the app drawer. */
+private class Installed(val pkg: String, val appName: String, val system: Boolean)
+
+private var installed: List<Installed>? = null
 
 /** Reading hundreds of app names one after another takes seconds, so several are read at once. */
-private suspend fun installedApps(context: Context): List<AppRef> = withContext(Dispatchers.IO) {
+private suspend fun installedApps(context: Context): List<Installed> = withContext(Dispatchers.IO) {
     val manager = context.packageManager
     val all = manager.getInstalledApplications(0).filter { it.packageName != context.packageName }
+    val openable = manager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+        .mapTo(HashSet()) { it.activityInfo.packageName }
     all.chunked(all.size / 8 + 1).map { part ->
-        async { part.map { AppRef(it.packageName, manager.getApplicationLabel(it).toString()) } }
+        async {
+            part.map {
+                val system = it.flags and ApplicationInfo.FLAG_SYSTEM != 0 && it.packageName !in openable
+                Installed(it.packageName, manager.getApplicationLabel(it).toString(), system)
+            }
+        }
     }.awaitAll().flatten()
 }
 
@@ -145,12 +157,13 @@ fun BlacklistPage(title: String, note: String, initial: Set<String>, onChange: (
     val context = LocalContext.current
     var chosen by remember { mutableStateOf(initial) }
     var query by rememberSaveable { mutableStateOf("") }
-    var apps by remember { mutableStateOf<List<AppRef>?>(null) }
+    var apps by remember { mutableStateOf<List<Installed>?>(null) }
+    var showSystem by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         // Already chosen apps first; ticking does not move rows around afterwards.
-        fun order(list: List<AppRef>) =
-            list.sortedWith(compareBy<AppRef> { it.pkg !in initial }.thenBy { it.appName.lowercase() })
+        fun order(list: List<Installed>) =
+            list.sortedWith(compareBy<Installed> { it.pkg !in initial }.thenBy { it.appName.lowercase() })
         // Show the list from last time at once, then refresh it for newly installed apps.
         installed?.let { apps = order(it) }
         val fresh = installedApps(context)
@@ -170,11 +183,22 @@ fun BlacklistPage(title: String, note: String, initial: Set<String>, onChange: (
             placeholder = { Text("Search apps") }, leadingIcon = { Icon(Icons.Outlined.Search, null) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         )
+        Row(
+            Modifier.fillMaxWidth().clickable { showSystem = !showSystem }.padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Show system apps", Modifier.weight(1f))
+            Switch(showSystem, { showSystem = it })
+        }
         val all = apps
         if (all == null) {
             CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(32.dp))
         } else {
-            val shown = all.filter { it.appName.contains(query.trim(), true) || it.pkg.contains(query.trim(), true) }
+            // A ticked app always shows, so it can be unticked.
+            val shown = all.filter {
+                (showSystem || !it.system || it.pkg in chosen) &&
+                    (it.appName.contains(query.trim(), true) || it.pkg.contains(query.trim(), true))
+            }
             LazyColumn(Modifier.padding(horizontal = 16.dp)) {
                 items(shown, key = { it.pkg }) { item ->
                     CardBox(selected = item.pkg in chosen) {

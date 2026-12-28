@@ -231,40 +231,37 @@ private fun ClipCard(row: Clip, selected: Boolean, onClick: () -> Unit, onLongCl
     val colors = MaterialTheme.colorScheme
     val muted = colors.onSurfaceVariant
     CardBox(selected = selected) {
-        Column(Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(start = 16.dp, top = 16.dp, end = 8.dp, bottom = 4.dp)) {
-            Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(start = 16.dp, top = 4.dp, end = 4.dp, bottom = 12.dp)) {
+            // Name, time and both buttons share one line, so the card is only as tall as its content.
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 val context = LocalContext.current
                 val source = row.sourceApp.orEmpty()
                 val name = remember(source) { appLabel(context, source) }
                 AppIcon(source, name, size = 24)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                    "$name \u00b7 ${clockTime(row.copiedAt)}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                     color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                Text(clockTime(row.copiedAt), style = MaterialTheme.typography.bodySmall, color = muted)
+                IconButton(onPin, Modifier.size(40.dp)) {
+                    Icon(
+                        if (row.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, "Pin", Modifier.size(20.dp),
+                        tint = if (row.pinned) colors.primary else muted,
+                    )
+                }
+                IconButton(onCopy, Modifier.size(40.dp)) { Icon(Icons.Outlined.ContentCopy, "Copy", Modifier.size(20.dp), tint = muted) }
             }
             val picture = row.imagePath
             if (picture != null && !row.sensitive) {
-                FileImage(picture, Modifier.fillMaxWidth().padding(top = 12.dp, end = 8.dp).height(160.dp).clip(RoundedCornerShape(12.dp)), ContentScale.Crop, maxPixels = 640)
+                FileImage(picture, Modifier.fillMaxWidth().padding(end = 12.dp).height(140.dp).clip(RoundedCornerShape(12.dp)), ContentScale.Crop, maxPixels = 640)
             } else {
                 Text(
                     if (row.sensitive) "Sensitive content (open to view)" else row.text.take(400),
                     maxLines = 3, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyLarge,
                     color = if (row.type == "Link") colors.primary else colors.onSurface,
-                    modifier = Modifier.padding(top = 8.dp, end = 8.dp),
+                    modifier = Modifier.padding(end = 12.dp),
                 )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.weight(1f))
-                IconButton(onPin) {
-                    Icon(
-                        if (row.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, "Pin", Modifier.size(20.dp),
-                        tint = if (row.pinned) colors.primary else muted,
-                    )
-                }
-                IconButton(onCopy) { Icon(Icons.Outlined.ContentCopy, "Copy", Modifier.size(20.dp), tint = muted) }
             }
         }
     }

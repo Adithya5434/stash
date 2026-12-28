@@ -1,5 +1,8 @@
 package com.stash.logger.ui
 
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Download
 import com.stash.logger.Prefs
@@ -51,6 +54,10 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
+private val KEEP = listOf(0 to "Forever", 7 to "7 days", 30 to "30 days", 90 to "90 days", 180 to "180 days", 365 to "1 year")
+
+private fun keepLabel(days: Int) = KEEP.firstOrNull { it.first == days }?.second ?: "$days days"
+
 @Composable
 fun SettingsScreen(app: App, onSecure: () -> Unit, onPage: (String) -> Unit) {
     val prefs = app.prefs
@@ -61,6 +68,15 @@ fun SettingsScreen(app: App, onSecure: () -> Unit, onPage: (String) -> Unit) {
     fun changed(action: () -> Unit) { action(); version++ }
 
     var erase by remember { mutableStateOf(false) }
+    var pickKeep by remember { mutableStateOf(false) }
+    /** A shorter history waiting for a yes; 0 when there is none. */
+    var shorten by remember { mutableStateOf(0) }
+
+    fun keepFor(days: Int) {
+        changed { prefs.keepDays = days }
+        // Applied straight away, not only the next time Stash starts.
+        app.io.launch { app.cleanUp() }
+    }
 
     fun export(uri: Uri?, csv: Boolean) {
         if (uri == null) return
@@ -104,10 +120,7 @@ fun SettingsScreen(app: App, onSecure: () -> Unit, onPage: (String) -> Unit) {
                 Toggle(Icons.Outlined.ContentPaste, "Log clipboard", prefs.logClipboard) { changed { prefs.logClipboard = it } }
                 Item(Icons.Outlined.NotificationsOff, "Blacklist apps: notifications", "${prefs.ignored.size}") { onPage("blockNotifications") }
                 Item(Icons.Outlined.Block, "Blacklist apps: clipboard", "${prefs.clipIgnored.size}") { onPage("blockClipboard") }
-                val keep = listOf(0 to "Forever", 7 to "7 days", 30 to "30 days", 90 to "90 days", 365 to "1 year")
-                Item(Icons.Outlined.History, "Keep history", keep.first { it.first == prefs.keepDays }.second) {
-                    changed { prefs.keepDays = keep[(keep.indexOfFirst { it.first == prefs.keepDays } + 1) % keep.size].first }
-                }
+                Item(Icons.Outlined.History, "Keep history", keepLabel(prefs.keepDays)) { pickKeep = true }
             }
         }
         SectionTitle("Data")
@@ -126,6 +139,39 @@ fun SettingsScreen(app: App, onSecure: () -> Unit, onPage: (String) -> Unit) {
         )
     }
 
+    if (pickKeep) AlertDialog(
+        onDismissRequest = { pickKeep = false },
+        title = { Text("Keep history") },
+        text = {
+            Column {
+                KEEP.forEach { (days, label) ->
+                    fun choose() {
+                        pickKeep = false
+                        val current = prefs.keepDays
+                        // Only a shorter time removes anything, so only that needs a yes.
+                        if (days > 0 && (current == 0 || days < current)) shorten = days else keepFor(days)
+                    }
+                    Row(Modifier.fillMaxWidth().clickable { choose() }, verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(prefs.keepDays == days, { choose() })
+                        Spacer(Modifier.width(8.dp))
+                        Text(label)
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton({ pickKeep = false }) { Text("Cancel") } },
+    )
+    if (shorten > 0) {
+        val chosen = shorten
+        val age = keepLabel(chosen)
+        ConfirmDialog(
+            "Delete older history?",
+            "Are you sure? Saved notifications and clipboard items older than $age will be permanently deleted, " +
+                "now and from here on. Pinned clipboard items are kept.",
+            "Delete", { shorten = 0 },
+        ) { keepFor(chosen) }
+    }
     if (erase) ConfirmDialog("Delete everything?", "All notifications and clipboard items will be permanently deleted.", "Delete", { erase = false }) {
         scope.launch {
             app.db.notifications().clear()
