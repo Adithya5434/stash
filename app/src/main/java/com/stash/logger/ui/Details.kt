@@ -89,8 +89,7 @@ fun asText(row: Notif): String = buildString {
 /** A large picture in its own card. Tap it to view full screen. */
 @Composable
 private fun PictureCard(path: String, onView: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val download = rememberDownloader()
     CardBox {
         Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             // The space takes the photo's own shape, so there are no blank bands around it.
@@ -100,7 +99,7 @@ private fun PictureCard(path: String, onView: () -> Unit) {
                 if (bounds.outWidth > 0 && bounds.outHeight > 0) bounds.outWidth.toFloat() / bounds.outHeight else 1f
             }
             FileImage(path, Modifier.heightIn(max = 420.dp).aspectRatio(shape).clip(RoundedCornerShape(10.dp)).clickable(onClick = onView))
-            Button({ scope.launch { download(context, path) } }, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Download") }
+            Button({ download(path) }, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Download") }
         }
     }
 }

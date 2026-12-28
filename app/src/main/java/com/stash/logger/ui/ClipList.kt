@@ -257,7 +257,6 @@ private fun ClipCard(row: Clip, selected: Boolean, onClick: () -> Unit, onLongCl
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Tag(row.type, colors.primary)
                 Spacer(Modifier.weight(1f))
                 IconButton(onPin) {
                     Icon(

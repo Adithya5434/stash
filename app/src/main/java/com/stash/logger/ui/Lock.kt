@@ -1,5 +1,6 @@
 package com.stash.logger.ui
 
+import com.stash.logger.DebugLog
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.Arrangement
@@ -14,13 +15,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,9 +28,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
@@ -44,7 +39,9 @@ private const val WEAK = BiometricManager.Authenticators.BIOMETRIC_WEAK
 @Composable
 fun LockScreen(prefs: Prefs, activity: FragmentActivity, onUnlock: () -> Unit) {
     var pin by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf("Enter your PIN") }
+    val pattern = prefs.lockType == Prefs.PATTERN
+    val ask = if (pattern) "Draw your pattern" else "Enter your PIN"
+    var message by remember { mutableStateOf(ask) }
     var failures by rememberSaveable { mutableStateOf(0) }
     var waiting by remember { mutableStateOf(false) }
     val canUseBiometric = prefs.biometric && BiometricManager.from(activity).canAuthenticate(WEAK) == BiometricManager.BIOMETRIC_SUCCESS
@@ -56,7 +53,7 @@ fun LockScreen(prefs: Prefs, activity: FragmentActivity, onUnlock: () -> Unit) {
         prompt.authenticate(
             BiometricPrompt.PromptInfo.Builder()
                 .setTitle("Unlock Stash")
-                .setNegativeButtonText("Use PIN")
+                .setNegativeButtonText(if (pattern) "Use pattern" else "Use PIN")
                 .setAllowedAuthenticators(WEAK)
                 .build()
         )
@@ -68,22 +65,29 @@ fun LockScreen(prefs: Prefs, activity: FragmentActivity, onUnlock: () -> Unit) {
         if (waiting) {
             delay(30_000)
             waiting = false
-            message = "Enter your PIN"
+            message = ask
         }
+    }
+
+    fun attempt(secret: String) {
+        if (prefs.checkPin(secret)) {
+            DebugLog.log("lock") { "unlocked" }
+            onUnlock()
+            return
+        }
+        failures++
+        DebugLog.log("lock") { "wrong ${prefs.lockType}, $failures so far" }
+        message = if (pattern) "Wrong pattern" else "Wrong PIN"
+        if (failures % 3 == 0) { waiting = true; message = "Too many tries. Wait 30 seconds." }
     }
 
     fun type(digit: String) {
         if (waiting || pin.length >= prefs.pinLength) return
         pin += digit
         if (pin.length < prefs.pinLength) return
-        if (prefs.checkPin(pin)) {
-            onUnlock()
-            return
-        }
+        val entered = pin
         pin = ""
-        failures++
-        message = "Wrong PIN"
-        if (failures % 3 == 0) { waiting = true; message = "Too many tries. Wait 30 seconds." }
+        attempt(entered)
     }
 
     Column(
@@ -94,69 +98,40 @@ fun LockScreen(prefs: Prefs, activity: FragmentActivity, onUnlock: () -> Unit) {
         Icon(Icons.Outlined.Lock, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
         Text("Stash is locked", style = MaterialTheme.typography.titleLarge)
         Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(16.dp))
-        Text("●".repeat(pin.length).ifEmpty { " " }, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(16.dp))
-        listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("bio", "0", "del")).forEach { keys ->
-            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                keys.forEach { key ->
-                    FilledTonalIconButton(
-                        onClick = {
+        if (pattern) {
+            Spacer(Modifier.height(24.dp))
+            PatternPad(enabled = !waiting) { attempt(it) }
+            Spacer(Modifier.height(16.dp))
+            if (canUseBiometric) FilledTonalIconButton({ askBiometric() }, Modifier.size(68.dp)) {
+                Icon(Icons.Outlined.Fingerprint, "Fingerprint")
+            }
+        } else {
+            Spacer(Modifier.height(16.dp))
+            Text("●".repeat(pin.length).ifEmpty { " " }, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.headlineSmall)
+            Spacer(Modifier.height(16.dp))
+            listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("bio", "0", "del")).forEach { keys ->
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    keys.forEach { key ->
+                        FilledTonalIconButton(
+                            onClick = {
+                                when (key) {
+                                    "bio" -> if (canUseBiometric) askBiometric()
+                                    "del" -> pin = pin.dropLast(1)
+                                    else -> type(key)
+                                }
+                            },
+                            modifier = Modifier.size(68.dp),
+                        ) {
                             when (key) {
-                                "bio" -> if (canUseBiometric) askBiometric()
-                                "del" -> pin = pin.dropLast(1)
-                                else -> type(key)
+                                "bio" -> Icon(Icons.Outlined.Fingerprint, "Fingerprint")
+                                "del" -> Icon(Icons.AutoMirrored.Outlined.Backspace, "Delete digit")
+                                else -> Text(key, style = MaterialTheme.typography.headlineSmall)
                             }
-                        },
-                        modifier = Modifier.size(68.dp),
-                    ) {
-                        when (key) {
-                            "bio" -> Icon(Icons.Outlined.Fingerprint, "Fingerprint")
-                            "del" -> Icon(Icons.AutoMirrored.Outlined.Backspace, "Delete digit")
-                            else -> Text(key, style = MaterialTheme.typography.headlineSmall)
                         }
                     }
                 }
+                Spacer(Modifier.height(14.dp))
             }
-            Spacer(Modifier.height(14.dp))
         }
     }
-}
-
-@Composable
-fun PinDialog(onDismiss: () -> Unit, onSet: (String) -> Unit) {
-    var first by remember { mutableStateOf("") }
-    var second by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
-
-    @Composable
-    fun field(value: String, label: String, change: (String) -> Unit) = OutlinedTextField(
-        value, { v -> change(v.filter(Char::isDigit).take(8)); error = "" },
-        label = { Text(label) }, singleLine = true,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-    )
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Set a PIN") },
-        text = {
-            Column {
-                field(first, "PIN (4 to 8 digits)") { first = it }
-                field(second, "Repeat PIN") { second = it }
-                Text("If you forget it, clearing the app's data is the only way back in.", style = MaterialTheme.typography.bodySmall)
-                if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
-            }
-        },
-        confirmButton = {
-            TextButton({
-                when {
-                    first.length < 4 -> error = "Use at least 4 digits."
-                    first != second -> error = "The PINs do not match."
-                    else -> { onSet(first); onDismiss() }
-                }
-            }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
-    )
 }

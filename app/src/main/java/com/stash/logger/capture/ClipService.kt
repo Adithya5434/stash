@@ -1,5 +1,6 @@
 package com.stash.logger.capture
 
+import com.stash.logger.DebugLog
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -32,9 +33,14 @@ class ClipService : AccessibilityService() {
         super.onServiceConnected()
         loadWords()
         Log.i(ReadActivity.TAG, "copy detection on, ${copiedMessages.size} translated messages")
+        DebugLog.log("clipboard") { "accessibility service on; labels=$copyLabels messages=$copiedMessages" }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        DebugLog.log("event") {
+            "${AccessibilityEvent.eventTypeToString(event.eventType)} ${event.packageName} ${event.className} " +
+                if (event.isPassword) "(password field)" else if (event.packageName == packageName) "(Stash's own screen)" else if (blacklisted(event.packageName)) "(blacklisted app)" else "text=${event.text} desc=${event.contentDescription} sel=${event.fromIndex}..${event.toIndex}"
+        }
         val pkg = event.packageName?.toString() ?: return
         if (pkg == packageName || !(application as App).prefs.logClipboard) return
         val systemUi = pkg == "com.android.systemui" || pkg == "android"
@@ -60,10 +66,16 @@ class ClipService : AccessibilityService() {
         } ?: return
 
         Log.i(ReadActivity.TAG, "copy noticed: $reason in $pkg")
+        DebugLog.log("clipboard") { "copy noticed: $reason in $pkg" }
         lastSelectionAt = 0
         source = lastApp
         handler.removeCallbacks(read)
         handler.postDelayed(read, 350)
+    }
+
+    private fun blacklisted(pkg: CharSequence?): Boolean {
+        val prefs = (application as App).prefs
+        return pkg?.toString().let { it != null && (it in prefs.clipIgnored || it in prefs.ignored) }
     }
 
     private fun openReader() {
@@ -75,7 +87,10 @@ class ClipService : AccessibilityService() {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             .putExtra(ReadActivity.EXTRA_SOURCE, source)
         runCatching { startActivity(intent) }
-            .onFailure { Log.w(ReadActivity.TAG, "could not open the reading screen", it) }
+            .onFailure {
+                Log.w(ReadActivity.TAG, "could not open the reading screen", it)
+                DebugLog.log("error") { "could not open the reading screen: $it" }
+            }
     }
 
     @SuppressLint("DiscouragedApi")
@@ -97,6 +112,7 @@ class ClipService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
+        DebugLog.log("clipboard") { "accessibility service stopped" }
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }

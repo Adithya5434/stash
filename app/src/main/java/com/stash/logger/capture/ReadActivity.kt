@@ -1,5 +1,6 @@
 package com.stash.logger.capture
 
+import com.stash.logger.DebugLog
 import android.app.Activity
 import android.os.Bundle
 import android.os.Handler
@@ -14,6 +15,7 @@ class ReadActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val giveUp = Runnable {
         Log.i(TAG, "reading screen never got focus")
+        DebugLog.log("clipboard") { "reading screen never got focus" }
         close()
     }
 

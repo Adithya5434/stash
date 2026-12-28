@@ -1,5 +1,14 @@
 package com.stash.logger.ui
 
+import com.stash.logger.Prefs
+import com.stash.logger.DebugLog
+import com.stash.logger.App
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.provider.DocumentsContract
+import android.net.Uri
+import android.content.Intent
 import android.content.ContentValues
 import android.content.Context
 import android.os.Environment
@@ -46,8 +55,7 @@ import java.util.Locale
 /** A saved picture on a black screen: pinch or double tap to zoom, with a button to download it. */
 @Composable
 fun ImageViewer(path: String, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val download = rememberDownloader()
     var zoom by remember { mutableFloatStateOf(1f) }
     var shift by remember { mutableStateOf(Offset.Zero) }
 
@@ -82,36 +90,92 @@ fun ImageViewer(path: String, onClose: () -> Unit) {
             IconButton(onClose, Modifier.align(Alignment.TopStart).padding(8.dp)) {
                 Icon(Icons.Outlined.Close, "Close", tint = Color.White)
             }
-            IconButton({ scope.launch { download(context, path) } }, Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+            IconButton({ download(path) }, Modifier.align(Alignment.TopEnd).padding(8.dp)) {
                 Icon(Icons.Outlined.FileDownload, "Download", tint = Color.White)
             }
         }
     }
 }
 
-/** Copies a saved picture into the phone's Pictures/Stash folder, where the gallery shows it. */
-suspend fun download(context: Context, path: String) {
+private fun typeOf(source: File) =
+    MimeTypeMap.getSingleton().getMimeTypeFromExtension(source.extension.ifEmpty { "png" }) ?: "image/png"
+
+private fun nameFor(prefs: Prefs, source: File) =
+    prefs.downloadPrefix.trim().ifEmpty { "Stash" } + "_" +
+        SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date()) + "." + source.extension.ifEmpty { "png" }
+
+private fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+
+/** Saves a picture where the Downloads setting says. */
+@Composable
+fun rememberDownloader(): (String) -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val prefs = (context.applicationContext as App).prefs
+    var pending by rememberSaveable { mutableStateOf("") }
+    // Only used for "Ask every time": the system's own save screen.
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val target = result.data?.data
+        val path = pending
+        if (target != null && path.isNotEmpty()) scope.launch {
+            val ok = withContext(Dispatchers.IO) { runCatching { write(context, File(path), target) }.isSuccess }
+            toast(context, if (ok) "Saved" else "Could not save the picture")
+        }
+    }
+    return { path ->
+        if (prefs.downloadTo == "ask") {
+            pending = path
+            val source = File(path)
+            ask.launch(
+                Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType(typeOf(source)).putExtra(Intent.EXTRA_TITLE, nameFor(prefs, source))
+            )
+        } else {
+            scope.launch { download(context, path) }
+        }
+    }
+}
+
+private fun write(context: Context, source: File, target: Uri) {
+    context.contentResolver.openOutputStream(target)!!.use { out -> source.inputStream().use { it.copyTo(out) } }
+}
+
+private suspend fun download(context: Context, path: String) {
+    val prefs = (context.applicationContext as App).prefs
+    val where = prefs.downloadTo
     val saved = withContext(Dispatchers.IO) {
         runCatching {
             val source = File(path)
-            val extension = source.extension.ifEmpty { "png" }
-            val name = "Stash_" + SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date()) + ".$extension"
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, name)
-                put(MediaStore.Images.Media.MIME_TYPE, MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "image/png")
-                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Stash")
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
+            val name = nameFor(prefs, source)
             val resolver = context.contentResolver
-            val target = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)!!
+            if (where == "custom") {
+                val tree = Uri.parse(prefs.downloadFolder)
+                val folder = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+                write(context, source, DocumentsContract.createDocument(resolver, folder, typeOf(source), name)!!)
+                return@runCatching "your folder"
+            }
+            val (collection, directory) = when (where) {
+                "dcim" -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_DCIM
+                "downloads" -> MediaStore.Downloads.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_DOWNLOADS
+                else -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_PICTURES
+            }
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, typeOf(source))
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "$directory/Stash")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val target = resolver.insert(collection, values)!!
             try {
-                resolver.openOutputStream(target)!!.use { out -> source.inputStream().use { it.copyTo(out) } }
-                resolver.update(target, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+                write(context, source, target)
+                resolver.update(target, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
             } catch (e: Exception) {
                 resolver.delete(target, null, null)
                 throw e
             }
-        }.isSuccess
+            "$directory/Stash"
+        }.onFailure { e -> DebugLog.log("error") { "download to $where failed: $e" } }.getOrNull()
     }
-    Toast.makeText(context, if (saved) "Saved to Pictures/Stash" else "Could not save the picture", Toast.LENGTH_SHORT).show()
+    if (saved != null) DebugLog.log("download") { "saved to $saved" }
+    toast(context, if (saved != null) "Saved to $saved" else "Could not save the picture")
 }

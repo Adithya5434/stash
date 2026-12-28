@@ -1,5 +1,6 @@
 package com.stash.logger.capture
 
+import com.stash.logger.DebugLog
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -17,8 +18,19 @@ object Clips {
         val app = context.applicationContext as App
         if (!app.prefs.logClipboard) return
         val manager = context.getSystemService(ClipboardManager::class.java)
+        if (sourceApp != null && sourceApp in app.prefs.clipIgnored) {
+            val stamp = runCatching { manager.primaryClipDescription?.timestamp }.getOrNull() ?: return
+            app.io.launch { app.prefs.lastClipStamp = stamp }
+            DebugLog.log("clipboard") { "copy from blacklisted $sourceApp, not saved" }
+            return
+        }
         val data = runCatching { manager.primaryClip }.getOrNull()
         Log.i(ReadActivity.TAG, if (data == null) "clipboard read: nothing returned" else "clipboard read: ok")
+        DebugLog.log("clipboard") {
+            val d = data?.description ?: return@log "read ($method): nothing returned"
+            val hidden = d.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true
+            "read ($method, from $sourceApp): $d" + if (hidden) " content hidden (sensitive)" else " items=${(0 until data.itemCount).map { i -> data.getItemAt(i).let { it.text ?: it.uri ?: it.htmlText ?: it.intent } }}"
+        }
         if (data == null) return
         save(app, data, method, sourceApp)
     }
@@ -72,6 +84,7 @@ object Clips {
                 dao.update(old.copy(copiedAt = now, clipStamp = stamp, times = old.times + 1, sourceApp = sourceApp ?: old.sourceApp))
             }
             Log.i(ReadActivity.TAG, "picture saved")
+            DebugLog.log("clipboard") { "picture saved: ${saved.description}" }
         }
     }
 
@@ -83,10 +96,12 @@ object Clips {
         app.io.launch {
             if (stamp != 0L && stamp == app.prefs.lastClipStamp) {
                 Log.i(ReadActivity.TAG, "clip already saved")
+                DebugLog.log("clipboard") { "already saved, skipped" }
                 return@launch
             }
             app.prefs.lastClipStamp = stamp
             Log.i(ReadActivity.TAG, "clip saved")
+            DebugLog.log("clipboard") { "saved, ${text.length} characters" }
             val dao = app.db.clips()
             val now = System.currentTimeMillis()
             val old = dao.byText(text)

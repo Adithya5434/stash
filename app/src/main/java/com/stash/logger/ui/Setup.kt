@@ -1,5 +1,6 @@
 package com.stash.logger.ui
 
+import com.stash.logger.Prefs
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -44,6 +45,13 @@ import com.stash.logger.App
 
 private fun enabled(context: Context, setting: String) =
     Settings.Secure.getString(context.contentResolver, setting).orEmpty().contains(context.packageName + "/")
+
+/** How many of the permissions Stash needs are still to be granted. */
+fun missingPermissions(context: Context): Int = listOf(
+    enabled(context, "enabled_notification_listeners"),
+    enabled(context, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES),
+    context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName),
+).count { !it }
 
 /** The permission rows, shared by first-run setup and Settings. */
 @SuppressLint("BatteryLife")
@@ -98,7 +106,7 @@ private fun PermissionRow(icon: ImageVector, title: String, note: String, done: 
 @Composable
 fun SetupScreen(app: App, onDone: () -> Unit) {
     var setPin by remember { mutableStateOf(false) }
-    var hasPin by remember { mutableStateOf(app.prefs.hasPin) }
+    var hasPin by remember { mutableStateOf(app.prefs.hasLock) }
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("Set up logging", style = MaterialTheme.typography.headlineSmall)
         Text("Everything stays on this phone.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -106,5 +114,5 @@ fun SetupScreen(app: App, onDone: () -> Unit) {
         PermissionRow(Icons.Outlined.Lock, "App lock (optional)", "Protect your history with a PIN", if (hasPin) true else false) { setPin = true }
         Button(onDone, Modifier.fillMaxWidth().padding(top = 16.dp)) { Text("Continue") }
     }
-    if (setPin) PinDialog({ setPin = false }) { app.prefs.setPin(it); hasPin = true }
+    if (setPin) PinDialog({ setPin = false }) { app.prefs.setLock(Prefs.PIN, it); hasPin = true }
 }

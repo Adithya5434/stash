@@ -1,5 +1,6 @@
 package com.stash.logger.capture
 
+import com.stash.logger.DebugLog
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.PendingIntent
@@ -28,7 +29,12 @@ import java.util.Locale
 class NotifService : NotificationListenerService() {
     private val app get() = application as App
 
+    override fun onListenerDisconnected() {
+        DebugLog.log("notification") { "listener disconnected" }
+    }
+
     override fun onListenerConnected() {
+        DebugLog.log("notification") { "listener connected" }
         // Pick up whatever is already showing.
         val current = runCatching { activeNotifications?.toList() }.getOrNull() ?: return
         val showing = current.map { it.key }
@@ -40,6 +46,7 @@ class NotifService : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap, reason: Int) {
         val at = System.currentTimeMillis()
+        DebugLog.log("notification") { "removed ${sbn.key}: ${reasonName(reason)}" }
         app.io.launch {
             val dao = app.db.notifications()
             val row = dao.active(sbn.key) ?: return@launch
@@ -48,6 +55,12 @@ class NotifService : NotificationListenerService() {
     }
 
     private fun capture(sbn: StatusBarNotification, map: RankingMap) {
+        DebugLog.log("notification") {
+            val n = sbn.notification
+            val skipped = !app.prefs.logNotifications || sbn.packageName == packageName || sbn.packageName in app.prefs.ignored
+            "posted ${sbn.key}${if (skipped) " (not saved by your settings)" else ""} channel=${n.channelId} category=${n.category} flags=${n.flags}" +
+                if (skipped) "" else "\n" + dump(n.extras, "    ")
+        }
         if (!app.prefs.logNotifications || sbn.packageName == packageName || sbn.packageName in app.prefs.ignored) return
         val ranking = Ranking().takeIf { map.getRanking(sbn.key, it) }
         app.io.launch {
@@ -55,6 +68,7 @@ class NotifService : NotificationListenerService() {
                 save(sbn, ranking)
             } catch (e: Exception) {
                 Log.e("Stash", "could not store a notification from ${sbn.packageName}", e)
+                DebugLog.log("error") { "could not store ${sbn.key}\n" + Log.getStackTraceString(e) }
             }
         }
     }
@@ -267,7 +281,10 @@ class NotifService : NotificationListenerService() {
             val uri = it.getParcelable<Uri>("uri")?.takeIf { u -> u.scheme == ContentResolver.SCHEME_CONTENT }
                 ?: return@firstNotNullOfOrNull null
             runCatching { ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri), ::shrink) }
-                .onFailure { e -> Log.w("Stash", "could not read a message picture: ${e.javaClass.simpleName}") }
+                .onFailure { e ->
+                    Log.w("Stash", "could not read a message picture: ${e.javaClass.simpleName}")
+                    DebugLog.log("error") { "could not read a message picture $uri: $e" }
+                }
                 .getOrNull()
         }
     }

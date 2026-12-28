@@ -1,5 +1,6 @@
 package com.stash.logger
 
+import android.content.SharedPreferences
 import android.content.Context
 import android.util.Base64
 import java.security.MessageDigest
@@ -19,6 +20,11 @@ class Prefs(context: Context) {
     var logClipboard: Boolean
         get() = p.getBoolean("logClipboard", true)
         set(v) = p.edit().putBoolean("logClipboard", v).apply()
+    /** Apps whose copies are not saved. */
+    var clipIgnored: Set<String>
+        get() = p.getStringSet("clipIgnored", emptySet())!!.toSet()
+        set(v) = p.edit().putStringSet("clipIgnored", v).apply()
+    /** Apps whose notifications are not saved. */
     var ignored: Set<String>
         get() = p.getStringSet("ignored", emptySet())!!.toSet()
         set(v) = p.edit().putStringSet("ignored", v).apply()
@@ -44,13 +50,47 @@ class Prefs(context: Context) {
         get() = p.getLong("lastClipStamp", 0)
         set(v) = p.edit().putLong("lastClipStamp", v).apply()
 
+    var debugLog: Boolean
+        get() = p.getBoolean("debugLog", false)
+        set(v) = p.edit().putBoolean("debugLog", v).apply()
+    /** "pictures", "dcim", "downloads", "custom" or "ask". */
+    var downloadTo: String
+        get() = p.getString("downloadTo", "pictures")!!
+        set(v) = p.edit().putString("downloadTo", v).apply()
+    var downloadFolder: String
+        get() = p.getString("downloadFolder", "")!!
+        set(v) = p.edit().putString("downloadFolder", v).apply()
+    var downloadPrefix: String
+        get() = p.getString("downloadPrefix", "Stash")!!
+        set(v) = p.edit().putString("downloadPrefix", v).apply()
+
     var pinLength: Int
         get() = p.getInt("pinLength", 4)
         private set(v) = p.edit().putInt("pinLength", v).apply()
 
-    val hasPin: Boolean get() = p.contains("pinHash")
+    /** The PIN and the pattern share one stored secret; this says which it is. */
+    var lockType: String
+        get() = p.getString("lockType", PIN)!!
+        private set(v) = p.edit().putString("lockType", v).apply()
 
-    fun setPin(pin: String?) {
+    val hasLock: Boolean get() = p.contains("pinHash")
+
+    fun setLock(type: String, secret: String?) {
+        if (secret != null) lockType = type
+        setPin(secret)
+    }
+
+    // Held in a field: Android only keeps a weak reference to listeners.
+    private val changes = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+        val private = key == null || key.startsWith("pinHash") || key.startsWith("pinSalt")
+        if (!private) DebugLog.log("setting") { "$key = ${prefs.all[key]}" }
+    }
+
+    init {
+        p.registerOnSharedPreferenceChangeListener(changes)
+    }
+
+    private fun setPin(pin: String?) {
         if (pin == null) {
             p.edit().remove("pinHash").remove("pinSalt").apply()
             return
@@ -72,4 +112,9 @@ class Prefs(context: Context) {
     private fun hash(pin: String, salt: ByteArray): ByteArray =
         SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
             .generateSecret(PBEKeySpec(pin.toCharArray(), salt, 60_000, 256)).encoded
+
+    companion object {
+        const val PIN = "pin"
+        const val PATTERN = "pattern"
+    }
 }

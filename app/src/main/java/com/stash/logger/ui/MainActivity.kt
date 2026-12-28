@@ -11,7 +11,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -50,10 +49,10 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         theme = app.prefs.theme
-        locked = app.prefs.hasPin
+        locked = app.prefs.hasLock
         applyScreenshotRule()
         setContent {
-            val dark = theme != "Light" && !(theme == "System" && !isSystemInDarkTheme())
+            val dark = paletteFor(theme).dark
             LaunchedEffect(dark) {
                 val style = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
                 else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
@@ -79,6 +78,8 @@ class MainActivity : FragmentActivity() {
         var tab by rememberSaveable { mutableIntStateOf(0) }
         var openNotif by rememberSaveable { mutableStateOf<Long?>(null) }
         var openClip by rememberSaveable { mutableStateOf<Long?>(null) }
+        /** A settings page opened on top of the tabs. */
+        var page by rememberSaveable { mutableStateOf("") }
         val snackbar = remember { SnackbarHostState() }
         val holder = rememberSaveableStateHolder()
 
@@ -92,6 +93,27 @@ class MainActivity : FragmentActivity() {
         if (clipId != null) {
             BackHandler { openClip = null }
             ClipDetail(app, clipId) { openClip = null }
+            return
+        }
+        if (page.isNotEmpty()) {
+            val back = { page = if (page == "log") "developer" else "" }
+            BackHandler(onBack = back)
+            when (page) {
+                "lock" -> AppLockPage(app, this, back)
+                "theme" -> ThemePage(app, { theme = it }, back)
+                "blockNotifications" -> BlacklistPage(
+                    "Notification blacklist", "Notifications from ticked apps are not saved.",
+                    app.prefs.ignored, { app.prefs.ignored = it }, back,
+                )
+                "blockClipboard" -> BlacklistPage(
+                    "Clipboard blacklist", "Text and pictures copied in ticked apps are not saved.",
+                    app.prefs.clipIgnored, { app.prefs.clipIgnored = it }, back,
+                )
+                "permissions" -> PermissionsPage(back)
+                "downloads" -> DownloadsPage(app, back)
+                "developer" -> DeveloperPage(app, { page = "log" }, back)
+                else -> LogPage(back)
+            }
             return
         }
         BackHandler(enabled = tab != 0) { tab = 0 }
@@ -118,7 +140,7 @@ class MainActivity : FragmentActivity() {
                     when (tab) {
                         0 -> NotifList(app, snackbar) { openNotif = it }
                         1 -> ClipList(app, snackbar) { openClip = it }
-                        else -> SettingsScreen(app, onTheme = { theme = it }, onSecure = ::applyScreenshotRule)
+                        else -> SettingsScreen(app, ::applyScreenshotRule, onPage = { page = it })
                     }
                 }
             }
@@ -137,7 +159,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (app.prefs.hasPin && leftAt != 0L &&
+        if (app.prefs.hasLock && leftAt != 0L &&
             SystemClock.elapsedRealtime() - leftAt >= app.prefs.lockAfterSeconds * 1000L
         ) locked = true
     }

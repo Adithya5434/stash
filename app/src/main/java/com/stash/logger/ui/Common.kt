@@ -1,8 +1,5 @@
 package com.stash.logger.ui
 
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.material3.Typography
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.text.format.DateFormat
@@ -10,7 +7,6 @@ import android.text.format.DateUtils
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,15 +20,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -43,57 +36,6 @@ import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Calendar
-
-val THEMES = listOf("Midnight", "AMOLED", "Light", "System")
-
-private fun style(size: Int, line: Int, weight: FontWeight) =
-    TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight)
-
-/** Four sizes (24, 16, 14, 12) and two weights, so the hierarchy stays easy to read. */
-private val type = Typography(
-    headlineSmall = style(24, 32, FontWeight.SemiBold),
-    titleLarge = style(24, 32, FontWeight.SemiBold),
-    titleMedium = style(16, 24, FontWeight.SemiBold),
-    titleSmall = style(16, 22, FontWeight.SemiBold),
-    bodyLarge = style(16, 24, FontWeight.Normal),
-    bodyMedium = style(14, 20, FontWeight.Normal),
-    bodySmall = style(12, 16, FontWeight.Normal),
-    labelLarge = style(14, 20, FontWeight.SemiBold),
-    labelMedium = style(12, 16, FontWeight.SemiBold),
-    labelSmall = style(12, 16, FontWeight.Normal),
-)
-
-@Composable
-fun StashTheme(name: String, content: @Composable () -> Unit) {
-    val dark = name == "Midnight" || name == "AMOLED" || name == "System" && isSystemInDarkTheme()
-    val colors = if (dark) {
-        val background = if (name == "AMOLED") Color.Black else Color(0xFF0F1117)
-        val card = if (name == "AMOLED") Color(0xFF121318) else Color(0xFF1A1D26)
-        darkColorScheme(
-            primary = Color(0xFFA5ADFF), onPrimary = Color(0xFF12153D),
-            primaryContainer = Color(0xFF282C52), onPrimaryContainer = Color(0xFFDDE0FF),
-            secondaryContainer = Color(0xFF282C52), onSecondaryContainer = Color(0xFFDDE0FF),
-            background = background, onBackground = Color(0xFFECEDF5),
-            surface = background, onSurface = Color(0xFFECEDF5),
-            surfaceVariant = card, onSurfaceVariant = Color(0xFF9EA2B8),
-            surfaceContainer = card, surfaceContainerLow = card, surfaceContainerHigh = card,
-            surfaceContainerHighest = card, outlineVariant = Color(0xFF2A2E3B),
-        )
-    } else {
-        lightColorScheme(
-            primary = Color(0xFF4A54D1), onPrimary = Color.White,
-            primaryContainer = Color(0xFFE4E6FD), onPrimaryContainer = Color(0xFF1B2170),
-            secondaryContainer = Color(0xFFE4E6FD), onSecondaryContainer = Color(0xFF1B2170),
-            background = Color(0xFFF5F5FA), onBackground = Color(0xFF15172B),
-            surface = Color(0xFFF5F5FA), onSurface = Color(0xFF15172B),
-            surfaceVariant = Color.White, onSurfaceVariant = Color(0xFF62667D),
-            surfaceContainer = Color.White, surfaceContainerLow = Color.White,
-            surfaceContainerHigh = Color.White, surfaceContainerHighest = Color.White,
-            outlineVariant = Color(0xFFE6E7F0),
-        )
-    }
-    MaterialTheme(colorScheme = colors, typography = type, content = content)
-}
 
 fun startOfDay(daysAgo: Int = 0): Long = Calendar.getInstance().apply {
     set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)

@@ -1,5 +1,6 @@
 package com.stash.logger.capture
 
+import com.stash.logger.DebugLog
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -47,5 +48,8 @@ object ClipImages {
         } finally {
             temp.delete()
         }
-    }.onFailure { Log.w(ReadActivity.TAG, "could not save the copied picture: ${it.javaClass.simpleName}") }.getOrNull()
+    }.onFailure {
+        Log.w(ReadActivity.TAG, "could not save the copied picture: ${it.javaClass.simpleName}")
+        DebugLog.log("error") { "could not save the copied picture from $uri: $it" }
+    }.getOrNull()
 }

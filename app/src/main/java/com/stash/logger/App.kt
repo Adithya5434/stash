@@ -1,5 +1,7 @@
 package com.stash.logger
 
+import android.os.Bundle
+import android.app.Activity
 import android.app.Application
 import com.stash.logger.capture.ClipImages
 import com.stash.logger.data.StashDb
@@ -17,11 +19,26 @@ class App : Application() {
     /** Single-threaded so that two quick updates of one notification cannot both insert a row. */
     val io = CoroutineScope(
         SupervisorJob() + Dispatchers.IO.limitedParallelism(1) +
-            CoroutineExceptionHandler { _, e -> android.util.Log.e("Stash", "background task failed", e) }
+            CoroutineExceptionHandler { _, e ->
+                android.util.Log.e("Stash", "background task failed", e)
+                DebugLog.log("error") { "background task failed\n" + android.util.Log.getStackTraceString(e) }
+            }
     )
 
     override fun onCreate() {
         super.onCreate()
+        DebugLog.init(this, prefs.debugLog)
+        DebugLog.log("app") { "process started" }
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            private fun note(activity: Activity, event: String) = DebugLog.log("screen") { "${activity.javaClass.simpleName} $event" }
+            override fun onActivityCreated(a: Activity, state: Bundle?) = note(a, "created")
+            override fun onActivityStarted(a: Activity) = note(a, "started")
+            override fun onActivityResumed(a: Activity) = note(a, "resumed")
+            override fun onActivityPaused(a: Activity) = note(a, "paused")
+            override fun onActivityStopped(a: Activity) = note(a, "stopped")
+            override fun onActivitySaveInstanceState(a: Activity, out: Bundle) = Unit
+            override fun onActivityDestroyed(a: Activity) = note(a, "destroyed")
+        })
         io.launch { cleanUp() }
     }
 
