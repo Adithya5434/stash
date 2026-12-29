@@ -1,107 +1,78 @@
 # Stash
 
-A private history of your notifications and everything you copy, kept only on your phone.
+A private history of your notifications and everything you copy, kept only on your phone. It has **no internet permission**, so it cannot send anything anywhere.
 
-Android forgets a notification once it is swiped away, and the clipboard holds one thing at a time. Stash saves both so you can find them later. It has **no internet permission**, so it cannot send anything anywhere.
-
-**Requires Android 12 or later.**
+Android 12 or later · Kotlin, Jetpack Compose and Room
 
 ## Features
 
+- **Notifications:** keeps them after they are swiped away, with search, filters and a view grouped by app
+- **Clipboard:** keeps copied text and pictures, with pin, copy again and share
+- **Privacy:** PIN, pattern or biometric lock, screenshot blocking and app blacklists
+- **Your data:** auto-delete, export (JSON, CSV, XML, text) and import, light and dark themes
+
+## Install
+
+1. Get the APK from the **Releases** page, or build it yourself.
+2. Open Stash and allow what it asks for:
+   - **Notification access** to save notifications
+   - **Accessibility service** to notice copies
+   - **Unrestricted battery** (recommended) so the phone does not stop it
+
+If a switch says "restricted", open **Settings → Apps → Stash**, tap the three dots and choose **Allow restricted settings**.
+
+## How it works
+
 ### Notifications
-- Saves the title, text and pictures, including updates and removals
-- **Simple** view (default): app, time, title and text, like Android's notification history, with one row per chat message
-- **Advanced** view: pictures, status labels and extra filters (updated, ongoing, removed, removed by app). Switch under **Filters**
-- Search and grouping by app
+
+A `NotificationListenerService` receives every notification as it is posted and removed.
+
+- The title, text, pictures and other details go into a local Room (SQLite) database.
+- When an app updates a notification, Stash updates the same entry and keeps up to 50 earlier versions of its title and text.
+- When one is removed, Stash records why, such as swiped away, tapped or removed by the app.
+- Group summaries that only repeat a message are hidden from the lists.
+- When the service reconnects, it saves what is still showing. Anything that came and went in between is lost.
 
 ### Clipboard
-- Saves copied text and pictures, with the app they were likely copied from
-- Sorted into links, numbers, email addresses, text and images
-- Pin, copy again, share or delete
-- Add items yourself from the **Share** menu or the **Save to Stash** quick settings tile
 
-### Privacy and security
-- App lock with a PIN or pattern, plus biometric unlock
-- Lock button to lock the app at once
-- Option to block screenshots
-- Separate app blacklists for notifications and clipboard
-- Keep history forever, or delete it after 7 days to 1 year
+Since Android 10, `ClipboardManager` only returns the clipboard to the app with input focus (or the default keyboard). Stash works around this with an `AccessibilityService`.
 
-### The rest
-- View pictures full screen and save them to a folder of your choice
-- Export everything, or one kind, for a chosen date and time range as JSON, CSV, XML or plain text
-- Import JSON, CSV or XML exports again, skipping what is already saved (pictures are not part of exports)
-- Delete all saved data, after the app lock if one is set
-- Light and dark themes
+1. **Detect:** the service listens for `AccessibilityEvent`s: `TYPE_VIEW_CLICKED`, `TYPE_VIEW_LONG_CLICKED`, `TYPE_VIEW_TEXT_SELECTION_CHANGED`, `TYPE_ANNOUNCEMENT`, `TYPE_NOTIFICATION_STATE_CHANGED` and `TYPE_WINDOW_STATE_CHANGED`. It looks for a tap on **Copy** or **Cut**, a tap just after selecting text, or a "copied" message. It does not request window content (`canRetrieveWindowContent="false"`).
+2. **Take focus:** 350 ms later, `WindowManager.addView()` adds a 1×1 `TYPE_ACCESSIBILITY_OVERLAY` window. `FLAG_NOT_TOUCHABLE` and `FLAG_NOT_TOUCH_MODAL` let touches pass through, and `FLAG_ALT_FOCUSABLE_IM` leaves the keyboard where it is.
+3. **Read:** `onWindowFocusChanged()` fires, Stash reads `ClipboardManager.primaryClip` and removes the window. If focus never arrives, the window is removed after 800 ms.
+4. **Save:**
+   - `ClipDescription.getTimestamp()` stops the same clip being saved twice.
+   - `ClipDescription.EXTRA_IS_SENSITIVE` marks sensitive items, such as passwords, when the copying app sets it.
+   - Pictures arrive as `content://` URIs. They are read through `ContentResolver`, copied into private storage (up to 30 MB) and named by their SHA-256 hash, so duplicates share one file.
+   - Text is sorted into link, email, number or text with regular expressions.
 
-## Setup
+Some copies give no sign and are missed. You can save the current clipboard with the **Save to Stash** quick settings tile (`TileService`), or send text from the **Share** menu (`ACTION_SEND`). The source app shown is a best guess, so do not rely on the blacklist alone to keep passwords out.
 
-1. Install the APK and open Stash.
-2. Allow the permissions it asks for:
+## Note
 
-| Permission | Why |
-| --- | --- |
-| Notification access | To save notifications |
-| Accessibility service (**Stash clipboard capture**) | To notice when you copy something |
-| Unrestricted battery (recommended) | So the phone does not stop Stash in the background |
+- The database and exported files are **not encrypted**. The app lock only controls who can open Stash.
+- If you forget your PIN or pattern, you have to clear the app's data, which deletes your history.
+- Exports do not include pictures.
+- Only use Stash on your own phone, or with the owner's consent.
 
-If a switch is greyed out or says "restricted", open Stash's **App info**, tap the three dots and choose **Allow restricted settings**.
+## To do
 
-## How clipboard capture works
+- [ ] Include screenshots and other pictures in exports and imports
+- [ ] Detect OTPs, mark them and hide them in the lists
+- [ ] Encrypt the database and exported files
 
-Android only lets the app you are using read the clipboard. Stash's accessibility service watches for signs of a copy, such as a tap on **Copy** or a "copied" message. It then takes focus for a moment with a one-pixel window, reads the clipboard and gives focus back, without opening a screen or closing your keyboard.
+## Build
 
-Because it relies on those signs:
-
-- Some copies are not noticed at the time. Whatever is still on the clipboard is picked up the next time you open Stash, with the source shown as **Unknown app**.
-- The source app is a best guess: it is the app on screen when the copy was noticed.
-- A blacklist can only apply when the source is known, so do not rely on it alone to keep passwords out.
-
-## Your data
-
-- Everything is stored in the app's private storage, with Android's app backup turned off.
-- The database is **not encrypted**. The app lock controls who can open Stash; it does not encrypt what is saved.
-- Exported files are not encrypted either.
-- The debug log (**Settings → Developer options**, off by default) can contain notification and clipboard contents. Check it before you share it.
-- If you forget your PIN or pattern, the only way back in is to clear the app's data, which deletes your history.
-
-## Building
-
-You need JDK 17, the Android SDK (platform 36, build tools 36.0.0) and Gradle 8.13.
-
-1. Create `local.properties` with the path to your SDK:
-
-   ```properties
-   sdk.dir=C\:\\path\\to\\Android\\Sdk
-   ```
-
-2. `build.ps1` is written for Windows and one particular machine. Change the `JAVA_HOME` line to your JDK. It looks for Gradle in your user folder's `.gradle\wrapper\dists`; change that line if yours is elsewhere.
-
-3. Build. The first time, let Gradle download the libraries:
-
-   ```powershell
-   .\build.ps1 -Online
-   ```
-
-   Later builds can run offline with `.\build.ps1`.
-
-The APK is written to `app/build/outputs/apk/release/`. It is signed with a debug key kept in `.build-env/`, so keep that folder: an APK signed with a different key cannot update an installed copy without uninstalling it, which deletes your history.
-
-To install over USB:
-
-```powershell
-adb install -r app/build/outputs/apk/release/app-release.apk
-```
-
-## Built with
-
-Kotlin, Jetpack Compose (Material 3) and Room. Several icons follow shapes from [Lucide](https://lucide.dev) (ISC licence).
-
-## Project layout
+You need JDK 17 and the Android SDK (platform 36, build tools 36.0.0). The included Gradle wrapper downloads Gradle 8.13 for you.
 
 ```
-app/src/main/java/dev/adi/stash/
-  capture/   notification listener, accessibility service, clipboard reading
-  data/      Room database
-  ui/        screens, themes and icons
+git clone https://github.com/Adithya5434/stash.git
+cd stash
+.\gradlew assembleRelease
 ```
+
+The APK appears in `app/build/outputs/apk/release/`. It is signed with your Android debug key, usually `~/.android/debug.keystore`. Keep that file: an APK signed with a different key cannot update an installed copy without uninstalling it, which deletes your history.
+
+## Credits
+
+Several icons follow shapes from [Lucide](https://lucide.dev) (ISC licence).
