@@ -6,3 +6,4 @@ app/build/
 local.properties
 *.apk
 build.ps1
+keystore.properties

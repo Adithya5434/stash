@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -18,13 +20,24 @@ android {
         versionName = "1.0"
     }
     buildFeatures { compose = true }
+    // Optional keystore.properties (not in git) for a keystore with your own password.
+    val keystoreFile = rootProject.file("keystore.properties")
+    val releaseKey = if (!keystoreFile.exists()) signingConfigs.getByName("debug") else {
+        val p = Properties().apply { keystoreFile.reader().use { load(it) } }
+        signingConfigs.create("release") {
+            storeFile = rootProject.file(p.getProperty("storeFile"))
+            storePassword = p.getProperty("password")
+            keyAlias = p.getProperty("keyAlias", "androiddebugkey")
+            keyPassword = p.getProperty("password")
+        }
+    }
     buildTypes {
         release {
-            // Debuggable Compose apps scroll badly. This stays signed with the same local key,
-            // so it installs over the old copy and keeps the saved data.
+            // Debuggable Compose apps scroll badly. Signing with the same key each time lets a
+            // new build install over the old copy and keep the saved data.
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = releaseKey
         }
     }
     lint { checkReleaseBuilds = false }
