@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -97,8 +98,9 @@ fun NotifList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
     val context = LocalContext.current
     val dao = app.db.notifications()
 
-    // In the Simple view apps unfold in place, so the list of apps stays on screen.
-    val listingApps = grouped && (simple || openApp.isEmpty())
+    val listingApps = grouped && openApp.isEmpty()
+    /** The Simple view gives an app's notifications a screen of their own. */
+    val appScreen = simple && grouped && openApp.isNotEmpty()
     val applied = if (grouped && openApp.isNotEmpty()) filter.copy(apps = setOf(openApp)) else filter
     val start = when (applied.days) {
         0 -> 0L
@@ -158,23 +160,35 @@ fun NotifList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
                 },
                 onDelete = { delete(selected.toList()) },
             )
+        } else if (appScreen) {
+            val name = groups.firstOrNull { it.pkg == openApp }?.appName ?: rows.firstOrNull { it.pkg == openApp }?.appName ?: openApp
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ openApp = "" }) { Icon(Ic.Back, "All apps") }
+                AppIcon(openApp, name, size = 32)
+                Spacer(Modifier.width(12.dp))
+                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                IconButton({ searching = !searching }) { Icon(Ic.Search, "Search") }
+                LockButton()
+            }
         } else {
             Header("Notifications", "$today logged today", filter != NotifFilter(), { searching = !searching }, { showFilters = true })
         }
         if (searching) SearchField(query, "Search title, text, app", { query = it }) { searching = false; query = "" }
 
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Pill("All", filter == NotifFilter() && !grouped) { filter = NotifFilter(); grouped = false; openApp = "" }
-            Pill("By app", grouped) { grouped = !grouped; openApp = ""; selected = emptySet() }
-            Pill("Today", filter.days == 1) { filter = filter.copy(days = if (filter.days == 1) 0 else 1) }
-            if (!simple) {
-                Pill("Updated", filter.updated) { filter = filter.copy(updated = !filter.updated) }
-                Pill("Ongoing", filter.ongoing) { filter = filter.copy(ongoing = !filter.ongoing) }
-                Pill("Removed", filter.removed) { filter = filter.copy(removed = !filter.removed) }
-                Pill("Removed by app", filter.removedByApp) { filter = filter.copy(removedByApp = !filter.removedByApp) }
+        if (!appScreen) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Pill("All", filter == NotifFilter() && !grouped) { filter = NotifFilter(); grouped = false; openApp = "" }
+                Pill("By app", grouped) { grouped = !grouped; openApp = ""; selected = emptySet() }
+                Pill("Today", filter.days == 1) { filter = filter.copy(days = if (filter.days == 1) 0 else 1) }
+                if (!simple) {
+                    Pill("Updated", filter.updated) { filter = filter.copy(updated = !filter.updated) }
+                    Pill("Ongoing", filter.ongoing) { filter = filter.copy(ongoing = !filter.ongoing) }
+                    Pill("Removed", filter.removed) { filter = filter.copy(removed = !filter.removed) }
+                    Pill("Removed by app", filter.removedByApp) { filter = filter.copy(removedByApp = !filter.removedByApp) }
+                }
             }
         }
 
@@ -196,28 +210,9 @@ fun NotifList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
             }
         }
 
-        if (simple && grouped) LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 8.dp), state = groupScroll) {
-            groups.forEachIndexed { index, group ->
-                val expanded = group.pkg == openApp
-                val children = if (expanded) lines.filter { it.row.pkg == group.pkg } else emptyList()
-                val lastGroup = index == groups.lastIndex
-                item(key = "a${group.pkg}") {
-                    SimpleApp(group, expanded, first = index == 0, last = lastGroup && children.isEmpty()) {
-                        openApp = if (expanded) "" else group.pkg
-                        limit = 200
-                        selected = emptySet()
-                    }
-                }
-                items(children, key = { it.key }) { line ->
-                    val id = line.row.id
-                    SimpleNotif(
-                        line, underApp = true, first = false, last = lastGroup && line.key == children.last().key,
-                        selecting = selected.isNotEmpty(), selected = id in selected,
-                        onClick = { if (selected.isEmpty()) onOpen(id) else selected = selected.toggle(id) },
-                        onLongClick = { selected = selected.toggle(id) },
-                    )
-                }
-                if (expanded && rows.size >= limit) item { TextButton({ limit += 200 }, Modifier.fillMaxWidth()) { Text("Show older") } }
+        if (simple && listingApps) LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 8.dp), state = groupScroll) {
+            itemsIndexed(groups, key = { _, group -> group.pkg }) { index, group ->
+                SimpleApp(group, first = index == 0, last = index == groups.lastIndex) { openApp = group.pkg; limit = 200 }
             }
         } else if (listingApps) LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 12.dp), state = groupScroll) {
             items(groups, key = { it.pkg }) { group ->
@@ -225,11 +220,13 @@ fun NotifList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
             }
         } else LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             var day = ""
-            fun labelOf(at: Long, appName: String) = if (filter.sort == 2) appName else dayLabel(at)
-            if (simple) lines.forEachIndexed { index, line ->
+            fun labelOf(at: Long, appName: String) = if (filter.sort == 2 && !appScreen) appName else dayLabel(at)
+            // While another app's rows are still loading, they are not shown under this one.
+            val shown = if (appScreen) lines.filter { it.row.pkg == openApp } else lines
+            if (simple) shown.forEachIndexed { index, line ->
                 val label = labelOf(line.at, line.row.appName)
                 val firstOfDay = label != day
-                val next = lines.getOrNull(index + 1)
+                val next = shown.getOrNull(index + 1)
                 val lastOfDay = next == null || labelOf(next.at, next.row.appName) != label
                 if (firstOfDay) {
                     day = label
@@ -238,7 +235,7 @@ fun NotifList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
                 item(key = line.key) {
                     val id = line.row.id
                     SimpleNotif(
-                        line, underApp = false, first = firstOfDay, last = lastOfDay,
+                        line, underApp = appScreen, first = firstOfDay, last = lastOfDay,
                         selecting = selected.isNotEmpty(), selected = id in selected,
                         onClick = { if (selected.isEmpty()) onOpen(id) else selected = selected.toggle(id) },
                         onLongClick = { selected = selected.toggle(id) },

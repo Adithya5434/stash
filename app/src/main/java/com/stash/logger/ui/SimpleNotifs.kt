@@ -82,7 +82,7 @@ private fun Segment(first: Boolean, last: Boolean, selected: Boolean = false, co
     }
 }
 
-/** [underApp] rows sit below their app's heading, so they leave out its icon and name. */
+/** [underApp] rows are on their app's own screen, so they leave out its icon and name. */
 @Composable
 fun SimpleNotif(
     line: Line, underApp: Boolean, first: Boolean, last: Boolean, selecting: Boolean, selected: Boolean,
@@ -108,7 +108,7 @@ fun SimpleNotif(
                     Spacer(Modifier.width(8.dp))
                     Text(clockTime(line.at), style = MaterialTheme.typography.bodySmall, color = muted)
                 }
-                Column(Modifier.padding(start = 44.dp)) {
+                Column(Modifier.padding(start = if (underApp) 0.dp else 44.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             line.title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge,
@@ -129,9 +129,9 @@ fun SimpleNotif(
     }
 }
 
-/** An app's heading in the grouped view; its notifications unfold beneath it. */
+/** An app in the grouped view; tapping it opens that app's notifications. */
 @Composable
-fun SimpleApp(group: AppGroup, expanded: Boolean, first: Boolean, last: Boolean, onClick: () -> Unit) {
+fun SimpleApp(group: AppGroup, first: Boolean, last: Boolean, onClick: () -> Unit) {
     Segment(first, last) {
         Row(Modifier.clickable(onClick = onClick).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             AppIcon(group.pkg, group.appName, size = 32)
@@ -143,10 +143,7 @@ fun SimpleApp(group: AppGroup, expanded: Boolean, first: Boolean, last: Boolean,
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Icon(
-                if (expanded) Ic.ChevronUp else Ic.ChevronDown, if (expanded) "Close" else "Open",
-                Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Icon(Ic.ChevronRight, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
