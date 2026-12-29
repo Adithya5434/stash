@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import dev.adi.stash.App
 import dev.adi.stash.capture.Clips
+import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
     companion object {
@@ -190,6 +191,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        app.io.launch { app.cleanUp() }
         if (app.prefs.hasLock && leftAt != 0L &&
             SystemClock.elapsedRealtime() - leftAt >= app.prefs.lockAfterSeconds * 1000L
         ) { promptAtOnce = true; locked = true }

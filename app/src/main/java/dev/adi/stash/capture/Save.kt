@@ -19,8 +19,7 @@ class SaveActivity : Activity() {
         if (intent.action != Intent.ACTION_SEND) return
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
         if (text != null) {
-            val now = System.currentTimeMillis()
-            Clips.store(application as App, text, intent.type ?: "text/plain", "", null, null, false, null, "Shared", now)
+            Clips.store(application as App, text, intent.type ?: "text/plain", "", null, null, false, null, "Shared", 0)
         }
         finishWith(if (text != null) "Saved to Stash" else "Nothing to save")
     }

@@ -1,6 +1,7 @@
 package dev.adi.stash.ui
 
 import dev.adi.stash.DebugLog
+import android.os.SystemClock
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +21,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +30,8 @@ import androidx.fragment.app.FragmentActivity
 import dev.adi.stash.Prefs
 import kotlinx.coroutines.delay
 
+private const val WAIT = 30_000L
+private const val TOO_MANY = "Too many tries. Wait 30 seconds."
 private const val WEAK = BiometricManager.Authenticators.BIOMETRIC_WEAK
 
 @Composable
@@ -37,14 +39,20 @@ fun LockScreen(prefs: Prefs, activity: FragmentActivity, promptAtOnce: Boolean =
     var pin by remember { mutableStateOf("") }
     val pattern = prefs.lockType == Prefs.PATTERN
     val ask = if (pattern) "Draw your pattern" else "Enter your PIN"
-    var message by remember { mutableStateOf(ask) }
-    var failures by rememberSaveable { mutableStateOf(0) }
-    var waiting by remember { mutableStateOf(false) }
+    var lockedUntil by remember { mutableStateOf(prefs.lockedUntil) }
+    val waiting = lockedUntil != 0L
+    var message by remember { mutableStateOf(if (waiting) TOO_MANY else ask) }
     val canUseBiometric = prefs.biometric && BiometricManager.from(activity).canAuthenticate(WEAK) == BiometricManager.BIOMETRIC_SUCCESS
+
+    fun unlock() {
+        prefs.lockFailures = 0
+        prefs.lockedUntil = 0
+        onUnlock()
+    }
 
     fun askBiometric() {
         val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onUnlock()
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = unlock()
         })
         prompt.authenticate(
             BiometricPrompt.PromptInfo.Builder()
@@ -57,10 +65,12 @@ fun LockScreen(prefs: Prefs, activity: FragmentActivity, promptAtOnce: Boolean =
 
     LaunchedEffect(Unit) { if (canUseBiometric && promptAtOnce) askBiometric() }
     // Slows down guessing after several wrong PINs.
-    LaunchedEffect(waiting) {
-        if (waiting) {
-            delay(30_000)
-            waiting = false
+    LaunchedEffect(lockedUntil) {
+        if (lockedUntil != 0L) {
+            // Capped, as the clock starts again from zero when the phone restarts.
+            delay((lockedUntil - SystemClock.elapsedRealtime()).coerceIn(0, WAIT))
+            prefs.lockedUntil = 0
+            lockedUntil = 0
             message = ask
         }
     }
@@ -68,13 +78,18 @@ fun LockScreen(prefs: Prefs, activity: FragmentActivity, promptAtOnce: Boolean =
     fun attempt(secret: String) {
         if (prefs.checkPin(secret)) {
             DebugLog.log("lock") { "unlocked" }
-            onUnlock()
+            unlock()
             return
         }
-        failures++
+        val failures = prefs.lockFailures + 1
+        prefs.lockFailures = failures
         DebugLog.log("lock") { "wrong ${prefs.lockType}, $failures so far" }
         message = if (pattern) "Wrong pattern" else "Wrong PIN"
-        if (failures % 3 == 0) { waiting = true; message = "Too many tries. Wait 30 seconds." }
+        if (failures % 3 == 0) {
+            lockedUntil = SystemClock.elapsedRealtime() + WAIT
+            prefs.lockedUntil = lockedUntil
+            message = TOO_MANY
+        }
     }
 
     fun type(digit: String) {

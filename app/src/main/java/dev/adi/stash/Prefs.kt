@@ -39,6 +39,14 @@ class Prefs(context: Context) {
     var lockAfterSeconds: Int
         get() = p.getInt("lockAfter", 0)
         set(v) = p.edit().putInt("lockAfter", v).apply()
+    /** Wrong PINs or patterns since the last unlock. */
+    var lockFailures: Int
+        get() = p.getInt("lockFailures", 0)
+        set(v) = p.edit().putInt("lockFailures", v).apply()
+    /** When guessing is allowed again, in time since the phone started; 0 when not waiting. */
+    var lockedUntil: Long
+        get() = p.getLong("lockedUntil", 0)
+        set(v) = p.edit().putLong("lockedUntil", v).apply()
     var biometric: Boolean
         get() = p.getBoolean("biometric", true)
         set(v) = p.edit().putBoolean("biometric", v).apply()

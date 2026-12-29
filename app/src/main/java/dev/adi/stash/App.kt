@@ -9,6 +9,9 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -16,7 +19,7 @@ class App : Application() {
     val db by lazy { StashDb.create(this) }
     val prefs by lazy { Prefs(this) }
 
-    /** Single-threaded so that two quick updates of one notification cannot both insert a row. */
+    /** Background work, started in the order it arrives. Use [write] for anything that reads and then saves. */
     val io = CoroutineScope(
         SupervisorJob() + Dispatchers.IO.limitedParallelism(1) +
             CoroutineExceptionHandler { _, e ->
@@ -24,6 +27,14 @@ class App : Application() {
                 DebugLog.log("error") { "background task failed\n" + android.util.Log.getStackTraceString(e) }
             }
     )
+
+    private val writing = Mutex()
+
+    /**
+     * A single thread is not enough: a database call suspends, which lets the next task run in
+     * between. This keeps each read-then-save whole, so two updates cannot both insert a row.
+     */
+    fun write(block: suspend () -> Unit) = io.launch { writing.withLock { block() } }
 
     override fun onCreate() {
         super.onCreate()
@@ -39,11 +50,17 @@ class App : Application() {
             override fun onActivitySaveInstanceState(a: Activity, out: Bundle) = Unit
             override fun onActivityDestroyed(a: Activity) = note(a, "destroyed")
         })
-        io.launch { cleanUp() }
+        // The process can live for days, so the retention setting is applied every hour.
+        io.launch {
+            while (true) {
+                cleanUp()
+                delay(3_600_000)
+            }
+        }
     }
 
     /** Applies the retention setting and removes images that no row points to any more. */
-    suspend fun cleanUp() {
+    suspend fun cleanUp() = writing.withLock {
         db.clips().retypeCode()
         val days = prefs.keepDays
         if (days > 0) {

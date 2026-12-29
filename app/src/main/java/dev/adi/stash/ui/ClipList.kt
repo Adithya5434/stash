@@ -5,6 +5,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import android.content.ClipData
+import android.content.ClipDescription
+import android.os.PersistableBundle
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -60,8 +62,13 @@ import java.io.File
 private val CLIP_TYPES = listOf("Link", "Number", "Email", "Text", "Image")
 
 /** Puts an item back on the clipboard. It is marked so Stash does not count it as a new copy. */
-fun copyText(context: Context, text: String) {
-    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Stash", text))
+fun copyText(context: Context, text: String, sensitive: Boolean = false) =
+    setClip(context, ClipData.newPlainText("Stash", text), sensitive)
+
+/** The sensitive mark stops Android from showing the content in its clipboard preview. */
+private fun setClip(context: Context, data: ClipData, sensitive: Boolean) {
+    if (sensitive) data.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(data)
 }
 
 fun share(context: Context, text: String) {
@@ -74,9 +81,9 @@ private fun imageUri(context: Context, path: String): Uri =
 
 /** Copies a saved item again, as a picture if it is one. */
 fun copyClip(context: Context, clip: Clip) {
-    val path = clip.imagePath ?: return copyText(context, clip.text)
+    val path = clip.imagePath ?: return copyText(context, clip.text, clip.sensitive)
     val data = ClipData.newUri(context.contentResolver, "Stash", imageUri(context, path))
-    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(data)
+    setClip(context, data, clip.sensitive)
 }
 
 /** Shares the pictures if any are chosen, together with any text; otherwise just the text. */

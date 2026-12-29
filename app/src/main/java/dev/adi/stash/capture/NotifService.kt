@@ -38,7 +38,7 @@ class NotifService : NotificationListenerService() {
         // Pick up whatever is already showing.
         val current = runCatching { activeNotifications?.toList() }.getOrNull() ?: return
         val showing = current.map { it.key }
-        app.io.launch { app.db.notifications().closeMissing(showing, System.currentTimeMillis()) }
+        app.write { app.db.notifications().closeMissing(showing, System.currentTimeMillis()) }
         current.forEach { capture(it, currentRanking) }
     }
 
@@ -47,9 +47,9 @@ class NotifService : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap, reason: Int) {
         val at = System.currentTimeMillis()
         DebugLog.log("notification") { "removed ${sbn.key}: ${reasonName(reason)}" }
-        app.io.launch {
+        app.write {
             val dao = app.db.notifications()
-            val row = dao.active(sbn.key) ?: return@launch
+            val row = dao.active(sbn.key) ?: return@write
             dao.update(row.copy(removedAt = at, removeReason = reasonName(reason)))
         }
     }
@@ -63,7 +63,7 @@ class NotifService : NotificationListenerService() {
         }
         if (!app.prefs.logNotifications || sbn.packageName == packageName || sbn.packageName in app.prefs.ignored) return
         val ranking = Ranking().takeIf { map.getRanking(sbn.key, it) }
-        app.io.launch {
+        app.write {
             try {
                 save(sbn, ranking)
             } catch (e: Exception) {

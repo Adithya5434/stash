@@ -63,9 +63,9 @@ object Clips {
         val stamp = description.timestamp
         val label = description.label?.toString().orEmpty()
         val sensitive = description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true
-        app.io.launch {
-            if (stamp != 0L && stamp == app.prefs.lastClipStamp) return@launch
-            val saved = ClipImages.save(app, uri, mime) ?: return@launch
+        app.write {
+            if (stamp != 0L && stamp == app.prefs.lastClipStamp) return@write
+            val saved = ClipImages.save(app, uri, mime) ?: return@write
             app.prefs.lastClipStamp = stamp
             val dao = app.db.clips()
             val now = System.currentTimeMillis()
@@ -81,7 +81,12 @@ object Clips {
                     )
                 )
             } else {
-                dao.update(old.copy(copiedAt = now, clipStamp = stamp, times = old.times + 1, sourceApp = sourceApp ?: old.sourceApp))
+                dao.update(
+                    old.copy(
+                        copiedAt = now, clipStamp = stamp, times = old.times + 1, sourceApp = sourceApp ?: old.sourceApp,
+                        sensitive = old.sensitive || sensitive,
+                    )
+                )
             }
             Log.i(ClipReader.TAG, "picture saved")
             DebugLog.log("clipboard") { "picture saved: ${saved.description}" }
@@ -93,13 +98,14 @@ object Clips {
         sensitive: Boolean, sourceApp: String?, method: String, stamp: Long,
     ) {
         if (text.isBlank()) return
-        app.io.launch {
+        app.write {
             if (stamp != 0L && stamp == app.prefs.lastClipStamp) {
                 Log.i(ClipReader.TAG, "clip already saved")
                 DebugLog.log("clipboard") { "already saved, skipped" }
-                return@launch
+                return@write
             }
-            app.prefs.lastClipStamp = stamp
+            // Shared text has no stamp and must not forget which clipboard content was handled.
+            if (stamp != 0L) app.prefs.lastClipStamp = stamp
             Log.i(ClipReader.TAG, "clip saved")
             DebugLog.log("clipboard") { "saved, ${text.length} characters" }
             val dao = app.db.clips()
@@ -116,7 +122,10 @@ object Clips {
                     )
                 )
                 else -> dao.update(
-                    old.copy(copiedAt = now, clipStamp = stamp, times = old.times + 1, sourceApp = sourceApp ?: old.sourceApp)
+                    old.copy(
+                        copiedAt = now, clipStamp = stamp, times = old.times + 1, sourceApp = sourceApp ?: old.sourceApp,
+                        sensitive = old.sensitive || sensitive,
+                    )
                 )
             }
         }
