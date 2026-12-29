@@ -6,12 +6,12 @@ plugins {
 }
 
 android {
-    namespace = "com.stash.logger"
+    namespace = "dev.adi.stash"
     compileSdk = 36
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = "com.stash.logger"
+        applicationId = "dev.adi.stash"
         minSdk = 31
         targetSdk = 36
         versionCode = 1

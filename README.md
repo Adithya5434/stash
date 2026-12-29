@@ -100,7 +100,7 @@ Kotlin, Jetpack Compose (Material 3) and Room. Several icons follow shapes from 
 ## Project layout
 
 ```
-app/src/main/java/com/stash/logger/
+app/src/main/java/dev/adi/stash/
   capture/   notification listener, accessibility service, clipboard reading
   data/      Room database
   ui/        screens, themes and icons
