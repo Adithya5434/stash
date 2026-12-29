@@ -162,6 +162,12 @@ interface NotifDao {
     @Query("SELECT * FROM notifications ORDER BY postedAt DESC")
     suspend fun all(): List<Notif>
 
+    @Query("SELECT * FROM notifications WHERE postedAt BETWEEN :from AND :to ORDER BY postedAt DESC")
+    suspend fun between(from: Long, to: Long): List<Notif>
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE postedAt BETWEEN :from AND :to")
+    suspend fun countBetween(from: Long, to: Long): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(rows: List<Notif>)
 
@@ -186,12 +192,13 @@ interface ClipDao {
         AND (:type = '' OR type = :type)
         AND (:anyApp OR IFNULL(sourceApp, '') IN (:apps))
         AND (NOT :pinnedOnly OR pinned)
+        AND (NOT :sensitiveOnly OR sensitive)
         AND copiedAt >= :from AND copiedAt <= :to
         ORDER BY CASE WHEN :oldest THEN copiedAt END ASC, copiedAt DESC
         LIMIT :limit"""
     )
     fun search(
-        q: String, type: String, anyApp: Boolean, apps: List<String>, pinnedOnly: Boolean,
+        q: String, type: String, anyApp: Boolean, apps: List<String>, pinnedOnly: Boolean, sensitiveOnly: Boolean,
         from: Long, to: Long, oldest: Boolean, limit: Int,
     ): Flow<List<Clip>>
 
@@ -223,6 +230,12 @@ interface ClipDao {
 
     @Query("SELECT * FROM clips ORDER BY copiedAt DESC")
     suspend fun all(): List<Clip>
+
+    @Query("SELECT * FROM clips WHERE copiedAt BETWEEN :from AND :to ORDER BY copiedAt DESC")
+    suspend fun between(from: Long, to: Long): List<Clip>
+
+    @Query("SELECT COUNT(*) FROM clips WHERE copiedAt BETWEEN :from AND :to")
+    suspend fun countBetween(from: Long, to: Long): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(rows: List<Clip>)

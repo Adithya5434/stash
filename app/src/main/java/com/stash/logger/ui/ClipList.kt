@@ -10,7 +10,11 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -108,6 +112,7 @@ fun ClipList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
     var type by rememberSaveable { mutableStateOf("") }
     var apps by rememberSaveable { mutableStateOf(emptySet<String>()) }
     var pinnedOnly by rememberSaveable { mutableStateOf(false) }
+    var sensitiveOnly by rememberSaveable { mutableStateOf(false) }
     var days by rememberSaveable { mutableIntStateOf(0) }
     var from by rememberSaveable { mutableStateOf(0L) }
     var to by rememberSaveable { mutableStateOf(Long.MAX_VALUE) }
@@ -119,18 +124,18 @@ fun ClipList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
     val context = LocalContext.current
     val dao = app.db.clips()
 
-    val rows by remember(query, type, apps, pinnedOnly, days, from, to, oldest, limit) {
+    val rows by remember(query, type, apps, pinnedOnly, sensitiveOnly, days, from, to, oldest, limit) {
         val start = when (days) {
             0 -> 0L
             -1 -> from
             else -> startOfDay(days - 1)
         }
-        dao.search(likeText(query), type, apps.isEmpty(), apps.toList(), pinnedOnly, start, if (days == -1) to else Long.MAX_VALUE, oldest, limit)
+        dao.search(likeText(query), type, apps.isEmpty(), apps.toList(), pinnedOnly, sensitiveOnly, start, if (days == -1) to else Long.MAX_VALUE, oldest, limit)
     }.collectAsState(emptyList())
     val today by remember { dao.countSince(startOfDay()) }.collectAsState(0)
-    val filtered = type.isNotEmpty() || apps.isNotEmpty() || pinnedOnly || days != 0 || oldest
+    val filtered = type.isNotEmpty() || apps.isNotEmpty() || pinnedOnly || sensitiveOnly || days != 0 || oldest
 
-    fun reset() { type = ""; apps = emptySet(); pinnedOnly = false; days = 0; oldest = false }
+    fun reset() { type = ""; apps = emptySet(); pinnedOnly = false; sensitiveOnly = false; days = 0; oldest = false }
 
     fun delete(ids: List<Long>) {
         scope.launch {
@@ -165,6 +170,7 @@ fun ClipList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
             Pill("All", !filtered) { reset() }
             CLIP_TYPES.forEach { t -> Pill(t, type == t) { type = if (type == t) "" else t } }
             Pill("Pinned", pinnedOnly) { pinnedOnly = !pinnedOnly }
+            Pill("Sensitive", sensitiveOnly) { sensitiveOnly = !sensitiveOnly }
         }
 
         if (rows.isEmpty()) {
@@ -213,7 +219,9 @@ fun ClipList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
                     if (it == -1) pickDates = true else days = if (days == it) 0 else it
                 }
                 Chips("Sort", listOf(false to "Newest", true to "Oldest"), { oldest == it }) { oldest = it }
-                Chips("Only", listOf(true to "Pinned"), { pinnedOnly }) { pinnedOnly = !pinnedOnly }
+                Chips("Only", listOf("pinned" to "Pinned", "sensitive" to "Sensitive"), { if (it == "pinned") pinnedOnly else sensitiveOnly }) {
+                    if (it == "pinned") pinnedOnly = !pinnedOnly else sensitiveOnly = !sensitiveOnly
+                }
             }
         }
         if (pickDates) DateRangeDialog({ pickDates = false }) { a, b -> days = -1; from = a; to = b }
@@ -224,8 +232,11 @@ fun ClipList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
 private fun ClipCard(row: Clip, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, onPin: () -> Unit, onCopy: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val muted = colors.onSurfaceVariant
+    // Amber sets hidden items apart from copied text, in light and dark themes alike.
+    val warning = if (colors.background.luminance() > 0.5f) Color(0xFF9A5B00) else Color(0xFFFFC266)
+    val outline = if (row.sensitive) Modifier.border(1.dp, warning.copy(alpha = 0.5f), RoundedCornerShape(20.dp)) else Modifier
     CardBox(selected = selected) {
-        Column(Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(start = 16.dp, top = 4.dp, end = 4.dp, bottom = 12.dp)) {
+        Column(outline.combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(start = 16.dp, top = 4.dp, end = 4.dp, bottom = 12.dp)) {
             // Name, time and both buttons share one line, so the card is only as tall as its content.
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val context = LocalContext.current
@@ -248,9 +259,19 @@ private fun ClipCard(row: Clip, selected: Boolean, onClick: () -> Unit, onLongCl
             val picture = row.imagePath
             if (picture != null && !row.sensitive) {
                 FileImage(picture, Modifier.fillMaxWidth().padding(end = 12.dp).height(140.dp).clip(RoundedCornerShape(12.dp)), ContentScale.Crop, maxPixels = 640)
+            } else if (row.sensitive) {
+                Row(
+                    Modifier.padding(top = 4.dp).background(warning.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Ic.Lock, null, Modifier.size(16.dp), tint = warning)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Sensitive content \u00b7 tap to view", style = MaterialTheme.typography.labelLarge, color = warning)
+                }
             } else {
                 Text(
-                    if (row.sensitive) "Sensitive content (open to view)" else row.text.take(400),
+                    row.text.take(400),
                     maxLines = 3, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyLarge,
                     color = if (row.type == "Link") colors.primary else colors.onSurface,

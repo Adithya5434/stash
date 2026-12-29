@@ -29,7 +29,9 @@ Android forgets a notification once it is swiped away, and the clipboard holds o
 
 ### The rest
 - View pictures full screen and save them to a folder of your choice
-- Export to JSON or CSV
+- Export everything, or one kind, for a chosen date and time range as JSON, CSV, XML or plain text
+- Import JSON, CSV or XML exports again, skipping what is already saved (pictures are not part of exports)
+- Delete all saved data, after the app lock if one is set
 - Light and dark themes
 
 ## Setup

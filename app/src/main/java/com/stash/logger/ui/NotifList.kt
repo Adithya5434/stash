@@ -2,11 +2,8 @@ package com.stash.logger.ui
 
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.background
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -99,8 +95,8 @@ fun NotifList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
     val dao = app.db.notifications()
 
     val listingApps = grouped && openApp.isEmpty()
-    /** The Simple view gives an app's notifications a screen of their own. */
-    val appScreen = simple && grouped && openApp.isNotEmpty()
+    /** An opened app's notifications get a screen of their own. */
+    val appScreen = grouped && openApp.isNotEmpty()
     val applied = if (grouped && openApp.isNotEmpty()) filter.copy(apps = setOf(openApp)) else filter
     val start = when (applied.days) {
         0 -> 0L
@@ -168,6 +164,7 @@ fun NotifList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
                 Spacer(Modifier.width(12.dp))
                 Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 IconButton({ searching = !searching }) { Icon(Ic.Search, "Search") }
+                if (!simple) IconButton({ showFilters = true }) { Icon(Ic.Filter, "Filters") }
                 LockButton()
             }
         } else {
@@ -175,7 +172,7 @@ fun NotifList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
         }
         if (searching) SearchField(query, "Search title, text, app", { query = it }) { searching = false; query = "" }
 
-        if (!appScreen) {
+        if (!appScreen || !simple) {
             Row(
                 Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -192,16 +189,6 @@ fun NotifList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
             }
         }
 
-        if (!simple && grouped && openApp.isNotEmpty()) {
-            val name = rows.firstOrNull()?.appName ?: groups.firstOrNull { it.pkg == openApp }?.appName ?: openApp
-            Row(Modifier.padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton({ openApp = ""; selected = emptySet() }) { Icon(Ic.Back, "All apps") }
-                AppIcon(openApp, name, size = 28)
-                Spacer(Modifier.width(10.dp))
-                Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-
         if (if (listingApps) groups.isEmpty() else rows.isEmpty()) {
             if (query.isEmpty() && filter == NotifFilter()) {
                 EmptyState(Ic.Bell, "No notifications yet", "New ones will appear here as they arrive.")
@@ -210,13 +197,13 @@ fun NotifList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
             }
         }
 
-        if (simple && listingApps) LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 8.dp), state = groupScroll) {
+        if (listingApps) LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 8.dp), state = groupScroll) {
             itemsIndexed(groups, key = { _, group -> group.pkg }) { index, group ->
-                SimpleApp(group, first = index == 0, last = index == groups.lastIndex) { openApp = group.pkg; limit = 200 }
-            }
-        } else if (listingApps) LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 12.dp), state = groupScroll) {
-            items(groups, key = { it.pkg }) { group ->
-                GroupCard(group) { openApp = group.pkg; limit = 200 }
+                // Simple splits chats into one row per message, so it counts those.
+                AppRow(group, if (simple) group.lines else group.count, first = index == 0, last = index == groups.lastIndex) {
+                    openApp = group.pkg
+                    limit = 200
+                }
             }
         } else LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             var day = ""
@@ -241,7 +228,7 @@ fun NotifList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
                         onLongClick = { selected = selected.toggle(id) },
                     )
                 }
-            } else rows.forEach { row ->
+            } else (if (appScreen) rows.filter { it.pkg == openApp } else rows).forEach { row ->
                 val label = labelOf(row.postedAt, row.appName)
                 if (label != day) {
                     day = label
@@ -304,29 +291,6 @@ fun NotifList(app: App, snackbar: SnackbarHostState, onOpen: (Long) -> Unit) {
             }
         }
         if (pickDates) DateRangeDialog({ pickDates = false }) { from, to -> filter = filter.copy(days = -1, from = from, to = to) }
-    }
-}
-
-@Composable
-private fun GroupCard(group: AppGroup, onClick: () -> Unit) {
-    CardBox {
-        Row(Modifier.clickable(onClick = onClick).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(group.pkg, group.appName, size = 44)
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(group.appName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    "${dayLabel(group.latest)}, ${clockTime(group.latest)}",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Text(
-                group.count.toString(),
-                Modifier.background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-        }
     }
 }
 

@@ -16,6 +16,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import java.io.File
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,6 +101,11 @@ fun SimpleNotif(
                 Icon(if (selected) Ic.Check else Ic.Circle, null, tint = colors.primary)
                 Spacer(Modifier.width(12.dp))
             }
+            // Inside an app, a notification with a picture shows it small at the side. The attached
+            // picture belongs to the newest message; earlier rows of a chat only have the sender's.
+            val picture = if (!underApp) null else remember(line.key, row.picturePath, row.iconPath) {
+                listOfNotNull(row.picturePath.takeIf { line.version == 0 }, row.iconPath).firstOrNull { File(it).exists() }
+            }
             Column(Modifier.weight(1f)) {
                 if (!underApp) Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     AppIcon(row.pkg, row.appName, size = 32)
@@ -125,13 +134,17 @@ fun SimpleNotif(
                     )
                 }
             }
+            picture?.let {
+                Spacer(Modifier.width(12.dp))
+                FileImage(it, Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)), ContentScale.Crop)
+            }
         }
     }
 }
 
-/** An app in the grouped view; tapping it opens that app's notifications. */
+/** An app in the grouped view of either style; tapping it opens that app's notifications. */
 @Composable
-fun SimpleApp(group: AppGroup, first: Boolean, last: Boolean, onClick: () -> Unit) {
+fun AppRow(group: AppGroup, count: Int, first: Boolean, last: Boolean, onClick: () -> Unit) {
     Segment(first, last) {
         Row(Modifier.clickable(onClick = onClick).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             AppIcon(group.pkg, group.appName, size = 32)
@@ -139,7 +152,7 @@ fun SimpleApp(group: AppGroup, first: Boolean, last: Boolean, onClick: () -> Uni
             Column(Modifier.weight(1f)) {
                 Text(group.appName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    if (group.lines == 1) "1 notification" else "${group.lines} notifications",
+                    if (count == 1) "1 notification" else "$count notifications",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

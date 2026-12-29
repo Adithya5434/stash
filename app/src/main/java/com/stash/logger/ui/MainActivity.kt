@@ -140,6 +140,8 @@ class MainActivity : FragmentActivity() {
                 )
                 "permissions" -> PermissionsPage(back)
                 "downloads" -> DownloadsPage(app, back)
+                "export" -> ExportPage(app, back)
+                "erase" -> ErasePage(app, this, back)
                 "developer" -> DeveloperPage(app, { page = "log" }, back)
                 else -> LogPage(back)
             }

@@ -33,7 +33,7 @@ import kotlinx.coroutines.delay
 private const val WEAK = BiometricManager.Authenticators.BIOMETRIC_WEAK
 
 @Composable
-fun LockScreen(prefs: Prefs, activity: FragmentActivity, promptAtOnce: Boolean = true, onUnlock: () -> Unit) {
+fun LockScreen(prefs: Prefs, activity: FragmentActivity, promptAtOnce: Boolean = true, title: String = "Stash is locked", onUnlock: () -> Unit) {
     var pin by remember { mutableStateOf("") }
     val pattern = prefs.lockType == Prefs.PATTERN
     val ask = if (pattern) "Draw your pattern" else "Enter your PIN"
@@ -48,7 +48,7 @@ fun LockScreen(prefs: Prefs, activity: FragmentActivity, promptAtOnce: Boolean =
         })
         prompt.authenticate(
             BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Unlock Stash")
+                .setTitle(if (title == "Stash is locked") "Unlock Stash" else title)
                 .setNegativeButtonText(if (pattern) "Use pattern" else "Use PIN")
                 .setAllowedAuthenticators(WEAK)
                 .build()
@@ -92,7 +92,7 @@ fun LockScreen(prefs: Prefs, activity: FragmentActivity, promptAtOnce: Boolean =
         verticalArrangement = Arrangement.Center,
     ) {
         Icon(Ic.Lock, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
-        Text("Stash is locked", style = MaterialTheme.typography.titleLarge)
+        Text(title, style = MaterialTheme.typography.titleLarge)
         Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (pattern) {
             Spacer(Modifier.height(24.dp))
